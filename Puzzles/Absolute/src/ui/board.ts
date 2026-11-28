@@ -16,6 +16,21 @@ export interface BoardView {
   errorCells?: number[];
   /** Faded preview of a move: a fill color (R/B) or a ✕ (X) per cell. */
   ghostCells?: GhostCell[];
+  /** Set by the puzzle builder (lab). Play leaves it out and renders as before. */
+  editor?: EditorView;
+}
+
+export type ClueMark = 'removable' | 'manual' | 'bad' | null;
+
+export interface EditorView {
+  /** Per line: a small marker next to the clue. */
+  clueMarks?: ClueMark[];
+  /** Cells with no thermometer. */
+  uncovered?: number[];
+  /** Thermometer being drawn (cells, bulb first). */
+  draftPath?: number[];
+  selectedThermo?: number;
+  selectedLine?: number;
 }
 
 export interface GhostCell {
@@ -34,14 +49,29 @@ export function boardGeometry(n: number) {
   return { size, origin: MARGIN };
 }
 
-/** Map a client point to a cell index, or -1. */
-export function cellAt(svg: SVGSVGElement, n: number, clientX: number, clientY: number): number {
+function svgPoint(svg: SVGSVGElement, clientX: number, clientY: number): DOMPoint | null {
   const pt = svg.createSVGPoint();
   pt.x = clientX;
   pt.y = clientY;
   const ctm = svg.getScreenCTM();
-  if (!ctm) return -1;
-  const p = pt.matrixTransform(ctm.inverse());
+  return ctm ? pt.matrixTransform(ctm.inverse()) : null;
+}
+
+/** Map a client point in the clue margins to a line (rows 0..n-1, columns n..2n-1), or -1. */
+export function clueSlotAt(svg: SVGSVGElement, n: number, clientX: number, clientY: number): number {
+  const p = svgPoint(svg, clientX, clientY);
+  if (!p) return -1;
+  const c = Math.floor((p.x - MARGIN) / CELL);
+  const r = Math.floor((p.y - MARGIN) / CELL);
+  if (p.x < MARGIN && p.y >= MARGIN && r >= 0 && r < n) return r;
+  if (p.y < MARGIN && p.x >= MARGIN && c >= 0 && c < n) return n + c;
+  return -1;
+}
+
+/** Map a client point to a cell index, or -1. */
+export function cellAt(svg: SVGSVGElement, n: number, clientX: number, clientY: number): number {
+  const p = svgPoint(svg, clientX, clientY);
+  if (!p) return -1;
   const c = Math.floor((p.x - MARGIN) / CELL);
   const r = Math.floor((p.y - MARGIN) / CELL);
   if (r < 0 || c < 0 || r >= n || c >= n) return -1;
@@ -63,6 +93,16 @@ export function renderBoard(svg: SVGSVGElement, v: BoardView): void {
   for (const line of v.highlightLines ?? []) {
     if (line < n) svg.append(el('rect', { x: O - MARGIN, y: O + line * CELL, width: n * CELL + MARGIN, height: CELL, class: 'hl-line' }));
     else svg.append(el('rect', { x: O + (line - n) * CELL, y: O - MARGIN, width: CELL, height: n * CELL + MARGIN, class: 'hl-line' }));
+  }
+
+  const ed = v.editor;
+  for (const cell of ed?.uncovered ?? [])
+    svg.append(el('rect', { x: O + (cell % n) * CELL, y: O + Math.floor(cell / n) * CELL, width: CELL, height: CELL, class: 'uncovered' }));
+  if (ed?.selectedLine !== undefined) {
+    const line = ed.selectedLine;
+    const x = line < n ? 2 : O + (line - n) * CELL + 2;
+    const y = line < n ? O + line * CELL + 2 : 2;
+    svg.append(el('rect', { x, y, width: line < n ? MARGIN - 4 : CELL - 4, height: line < n ? CELL - 4 : MARGIN - 4, rx: 6, class: 'sel-line' }));
   }
 
   // grid lines
@@ -107,6 +147,10 @@ export function renderBoard(svg: SVGSVGElement, v: BoardView): void {
     const path = (arr: [number, number][]) => arr.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
     const s = v.states[id];
     const tint = s.color === 'R' ? ' tint-red' : s.color === 'B' ? ' tint-blue' : '';
+    if (ed?.selectedThermo === id) {
+      if (pts.length > 1) tubes.append(el('path', { d: path([...pts, tipExt(last, tubeTip)]), class: 'tube-sel', 'stroke-width': tubeW + 6 }));
+      tubes.append(el('circle', { cx: pts[0][0], cy: pts[0][1], r: bulbR + 3, class: 'tube-sel-bulb' }));
+    }
     if (pts.length > 1) {
       tubes.append(el('path', { d: path([...pts, tipExt(last, tubeTip)]), class: `tube${tint}`, 'stroke-width': tubeW }));
     }
@@ -123,6 +167,14 @@ export function renderBoard(svg: SVGSVGElement, v: BoardView): void {
     }
   });
   svg.append(tubes, fills);
+
+  if (ed?.draftPath?.length) {
+    const pts = ed.draftPath.map((c) => `${cx(c).toFixed(1)},${cy(c).toFixed(1)}`);
+    const g = el('g', { class: 'draft' });
+    if (pts.length > 1) g.append(el('path', { d: `M${pts.join('L')}`, class: 'draft-tube', 'stroke-width': tubeW }));
+    g.append(el('circle', { cx: cx(ed.draftPath[0]), cy: cy(ed.draftPath[0]), r: bulbR, class: 'draft-bulb' }));
+    svg.append(g);
+  }
 
   // ghost preview: each cell as a faded piece of fill (bulb dot, or a segment from the
   // previous cell), so a run of them grows along the thermometer like a real fill
@@ -194,12 +246,24 @@ export function renderBoard(svg: SVGSVGElement, v: BoardView): void {
   const clues = el('g', { class: 'clues' });
   for (let line = 0; line < 2 * n; line++) {
     const clue = clueOf(p, line);
-    if (clue.kind === 'none') continue;
-    const have = countFor(clue.kind, counts, line);
-    const state = have === clue.value ? ' done' : have > clue.value ? ' over' : '';
     const x = line < n ? O - MARGIN / 2 : O + (line - n) * CELL + CELL / 2;
     const y = line < n ? O + line * CELL + CELL / 2 : O - MARGIN / 2;
-    if (state === ' over') clues.append(el('circle', { cx: x, cy: y, r: 13, class: 'over-ring' }));
+    if (clue.kind === 'none') {
+      if (ed) clues.append(el('circle', { cx: x, cy: y, r: 8, class: 'clue-slot' }));
+      continue;
+    }
+    let state = '';
+    if (ed) {
+      // The builder marks clues instead of checking them against a player's fill.
+      const mark = ed.clueMarks?.[line];
+      if (mark === 'bad') clues.append(el('circle', { cx: x, cy: y, r: 13, class: 'over-ring' }));
+      else if (mark === 'removable') clues.append(el('circle', { cx: x + 9, cy: y - 10, r: 3, class: 'mark-removable' }));
+      else if (mark === 'manual') clues.append(el('line', { x1: x - 6, y1: y + 11, x2: x + 6, y2: y + 11, class: 'mark-manual' }));
+    } else {
+      const have = countFor(clue.kind, counts, line);
+      state = have === clue.value ? ' done' : have > clue.value ? ' over' : '';
+      if (state === ' over') clues.append(el('circle', { cx: x, cy: y, r: 13, class: 'over-ring' }));
+    }
     const t = el('text', { x, y, class: `clue clue-${clue.kind}${state}` });
     t.textContent = String(clue.value);
     clues.append(t);

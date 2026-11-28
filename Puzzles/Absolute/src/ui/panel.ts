@@ -218,20 +218,7 @@ export function buildPanel(root: HTMLElement, deps: PanelDeps): Panel {
       rows.push(['Thermometers', String(extra.thermos)]);
     }
     statsEl.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
-    stepsEl.replaceChildren();
-    grade?.steps.forEach((s) => {
-      const li = document.createElement('li');
-      li.className = `step tier-${s.tier}`;
-      li.innerHTML = `<span class="tier">T${s.tier}</span> ${escapeHtml(s.note)} <span class="muted">(${s.cells.length} cell${s.cells.length === 1 ? '' : 's'})</span>`;
-      li.addEventListener('click', () => deps.onStep(s));
-      stepsEl.append(li);
-    });
-    if (grade && !grade.solved) {
-      const li = document.createElement('li');
-      li.className = 'step stuck';
-      li.textContent = 'Stuck: no tier 1–5 technique makes progress from here.';
-      stepsEl.append(li);
-    }
+    renderSteps(stepsEl, grade, deps.onStep);
   };
 
   const setBusy = (b: boolean) => {
@@ -243,4 +230,22 @@ export function buildPanel(root: HTMLElement, deps: PanelDeps): Panel {
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+}
+
+/** Fill a list with a grade's solve path; clicking a step calls `onStep`. */
+export function renderSteps(ol: HTMLElement, grade: Grade | null, onStep: (s: Step) => void): void {
+  ol.replaceChildren();
+  grade?.steps.forEach((s) => {
+    const li = document.createElement('li');
+    li.className = `step tier-${s.tier}`;
+    li.innerHTML = `<span class="tier">T${s.tier}</span> ${escapeHtml(s.note)} <span class="muted">(${s.cells.length} cell${s.cells.length === 1 ? '' : 's'})</span>`;
+    li.addEventListener('click', () => onStep(s));
+    ol.append(li);
+  });
+  if (grade && !grade.solved) {
+    const li = document.createElement('li');
+    li.className = 'step stuck';
+    li.textContent = 'Stuck: no tier 1–5 technique makes progress from here.';
+    ol.append(li);
+  }
 }

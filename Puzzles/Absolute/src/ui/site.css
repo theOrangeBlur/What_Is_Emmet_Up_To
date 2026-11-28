@@ -917,10 +917,176 @@ body {
     outline-color: transparent;
   }
 }
+.is-handmade .timer,
+.is-handmade #btn-check,
+.is-handmade #btn-hint,
+.is-handmade #btn-reveal,
 .is-tutorial .timer,
 .is-tutorial #btn-reveal {
   display: none;
 }
 .tut-nudge {
   margin-top: 14px;
+}
+
+/* hand-made puzzles */
+/* "start here": pulses above the Hand-made button until a daily is completed */
+#mode-handmade {
+  position: relative;
+}
+.start-here {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--accent-light);
+  pointer-events: none;
+  animation: start-here 1.6s ease-in-out infinite;
+}
+.start-here::after {
+  content: ' ▾';
+}
+.start-here[hidden] {
+  display: none;
+}
+@keyframes start-here {
+  50% {
+    opacity: 0.35;
+    transform: translateX(-50%) translateY(3px) scale(0.94);
+  }
+}
+
+/* hand-made level list: rows, then (after the introduction) two bracketed groups */
+.hm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hm-group {
+  display: flex;
+  align-items: stretch;
+}
+.hm-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: center;
+  font-size: 8px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--text2);
+  padding-left: 4px;
+}
+.hm-adv .hm-label {
+  color: var(--accent-light);
+}
+.hm-bracket {
+  width: 6px;
+  margin: 3px 10px 3px 2px;
+  border: 1px solid var(--line2);
+  border-right: none;
+}
+.hm-rows {
+  flex: 1;
+}
+.hm-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hm-num {
+  width: 14px;
+  color: var(--text2);
+  font-size: 9px;
+}
+.hm-name {
+  flex: 1;
+}
+.hm-status {
+  text-align: right;
+}
+.hm-row.hm-open {
+  cursor: pointer;
+}
+.hm-row.hm-open:hover .hm-name {
+  color: var(--text);
+}
+.hm-row.hm-current .hm-name {
+  color: var(--accent-light);
+  font-weight: 700;
+}
+.hm-row.hm-locked {
+  color: var(--text2);
+  opacity: 0.55;
+}
+.hm-row.hm-solved .hm-status {
+  color: var(--accent-light);
+}
+/* finishing the introduction: brackets draw down, labels fade in, advanced rows slide open */
+.hm-reveal .hm-bracket {
+  transform-origin: top;
+  animation: hm-bracket 0.6s ease-out both;
+}
+.hm-reveal .hm-adv .hm-bracket {
+  animation-delay: 0.4s;
+}
+.hm-reveal .hm-label {
+  animation: hm-label 0.6s ease-out 0.3s both;
+}
+.hm-reveal .hm-adv .hm-label {
+  animation-delay: 0.7s;
+}
+.hm-reveal .hm-adv .hm-row {
+  animation: hm-row-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) var(--d) both;
+}
+@keyframes hm-bracket {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes hm-label {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hm-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+#controls [hidden] {
+  display: none !important;
+}
+#controls .hm-new {
+  animation: hm-new-tool 0.9s ease-in-out 3;
+}
+@keyframes hm-new-tool {
+  50% {
+    border-color: #f5b942;
+    box-shadow: 0 0 10px rgba(245, 185, 66, 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #controls .hm-new {
+    animation: none;
+  }
+  .start-here,
+  .hm-reveal .hm-adv .hm-row,
+  .hm-reveal .hm-label,
+  .hm-reveal .hm-bracket {
+    animation: none;
+  }
+}
+@media (max-width: 480px) {
+  .mode-btn {
+    letter-spacing: 0.08em;
+    font-size: 8px;
+  }
 }

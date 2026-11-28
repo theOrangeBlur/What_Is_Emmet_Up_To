@@ -83,14 +83,14 @@ function setKind(p: PuzzleCore, line: number, kind: ClueKind, counts: LineCounts
   setClueOf(p, line, { kind, value: kind === 'none' ? 0 : countFor(kind, counts, line) });
 }
 
-interface Ambiguity {
+export interface Ambiguity {
   /** Sum over thermos of (remaining options - 1) after line deductions. */
   rem: number;
   /** Thermometers that are not yet determined. */
   open: number[];
 }
 
-function ambiguity(p: PuzzleCore, pairs = false): Ambiguity {
+export function ambiguity(p: PuzzleCore, pairs = false): Ambiguity {
   const csp = buildCSP(p);
   const dom = fullDomain(csp);
   deduce(csp, dom, pairs);

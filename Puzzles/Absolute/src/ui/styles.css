@@ -530,3 +530,147 @@ label.block {
   font-size: 14px;
   margin-bottom: 12px;
 }
+
+/* ---- builder ---------------------------------------------------------------- */
+.tools-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+.tools-wrap[hidden],
+.toolbar[hidden],
+.help[hidden] {
+  display: none;
+}
+.uncovered {
+  fill: #eef0f3;
+}
+.sel-line {
+  fill: #e8eefb;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.tube-sel {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 0.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tube-sel-bulb {
+  fill: var(--accent);
+  fill-opacity: 0.35;
+}
+.draft-tube {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 0.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.draft-bulb {
+  fill: var(--accent);
+  fill-opacity: 0.55;
+}
+.clue-slot {
+  fill: none;
+  stroke: #c3c7ce;
+  stroke-width: 1.2;
+  stroke-dasharray: 2.5 2.5;
+}
+.mark-removable {
+  fill: #b45309;
+}
+.mark-manual {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.b-mode {
+  margin-bottom: 12px;
+}
+.b-newbtn {
+  float: right;
+}
+.b-mode .tool {
+  padding: 7px 18px;
+}
+.b-status {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 12px 0 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f6f7f9;
+}
+.b-status .good,
+b.good {
+  color: var(--good);
+}
+.b-status .bad,
+b.bad {
+  color: var(--bad);
+}
+.b-issues {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.b-issues:empty {
+  display: none;
+}
+.b-issues .bad {
+  color: var(--bad);
+}
+.b-auto {
+  margin: 10px 0 4px;
+}
+.b-check-tools {
+  margin: 8px 0;
+}
+.b-check-tools label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+details .row {
+  margin: 6px 0;
+}
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: 13px;
+}
+.b-notes {
+  margin: 8px 0;
+}
+.b-lib {
+  max-height: 300px;
+}
+.b-lname {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.b-lact {
+  text-align: right;
+}
+.b-lact button {
+  padding: 1px 6px;
+  font-size: 12px;
+  margin-left: 2px;
+}
+.b-help {
+  font-size: 13px;
+  line-height: 1.45;
+  padding-left: 18px;
+  color: var(--ink);
+}
+.b-help li {
+  margin-bottom: 4px;
+}

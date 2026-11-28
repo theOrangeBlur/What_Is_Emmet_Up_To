@@ -44,6 +44,11 @@ export interface Step {
    * and for a contradiction the line counts it follows, including the one that breaks.
    */
   chain?: number;
+  /**
+   * Contradictions only: how many of the chain's lines were "either/or" on the board before
+   * the assumption, i.e. down to two open cells and needing exactly one of them.
+   */
+  eitherOr?: number;
   note: string;
 }
 
@@ -336,6 +341,29 @@ export function maskPhrase(m: number): string {
   return maskWord(m);
 }
 
+
+/**
+ * Is line ci "either/or" in this domain: exactly two cells could still go either way for
+ * its clue, and it needs exactly one more of them?
+ */
+function isEitherOr(csp: CSP, p: PuzzleCore, dom: Domain, ci: number): boolean {
+  const con = csp.cons[ci];
+  const n = p.size;
+  const counted = con.kind === 'red' ? M_RED : con.kind === 'blue' ? M_BLUE : M_RED | M_BLUE;
+  let sure = 0;
+  let open = 0;
+  for (const t of con.ts) {
+    const ms = thermoMasks(csp, dom, t);
+    p.thermos[t].cells.forEach((c, pos) => {
+      if (Math.floor(c / n) !== con.line && n + (c % n) !== con.line) return;
+      const m = ms[pos];
+      if ((m & counted) === 0) return;
+      if ((m & ~counted) === 0) sure++;
+      else open++;
+    });
+  }
+  return open === 2 && con.value - sure === 1;
+}
 
 /** Per-thermometer min/max contribution to a line, and their sums. */
 function lineSums(csp: CSP, dom: Domain, ci: number) {
@@ -746,6 +774,8 @@ export function logicSolve(p: PuzzleCore): Grade {
       const cn = cellName(cell, n);
       const assume =
         popcount(S) === 1 ? `were ${maskWord(S)}` : (m & ~S) === M_EMPTY ? 'were filled' : `weren't ${maskWord(m & ~S)}`;
+      const chainCons = [...new Set([...chain.map((l) => l.ci), r.broke])];
+      const eitherOr = chainCons.filter((ci) => isEitherOr(csp, p, dom, ci)).length;
       restrict(csp, dom, t, (o) => !keep(o));
       const lines = [...new Set([...chain.map((l) => csp.cons[l.ci].line), brokeLine])];
       record(
@@ -755,6 +785,7 @@ export function logicSolve(p: PuzzleCore): Grade {
         cell,
         best.len,
       );
+      steps[steps.length - 1].eitherOr = eitherOr;
       return true;
     }
     return false;

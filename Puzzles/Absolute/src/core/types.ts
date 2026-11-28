@@ -77,4 +77,6 @@ export interface Puzzle extends PuzzleCore {
   solution: ThermoState[];
   seed: string;
   params?: GenParams;
+  /** Hand-built puzzles: the designer's name for it (seed is then `custom-<id>`). */
+  name?: string;
 }

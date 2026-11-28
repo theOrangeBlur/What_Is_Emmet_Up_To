@@ -170,6 +170,32 @@ export async function insertScore(name: string, timeMs: number, hints: number, k
 }
 
 /**
+ * Record a hand-made puzzle solve for the designer (thermo_handmade_times). Players never
+ * see these times; the table is insert-only for them. Fire and forget.
+ */
+export async function insertHandmadeTime(seed: string, timeMs: number, hints: number, replay: boolean): Promise<void> {
+  if (!configured()) return;
+  try {
+    const res = await fetch(`${window.SUPABASE_URL}/rest/v1/thermo_handmade_times`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { ...(await headers()), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        seed,
+        time_ms: Math.max(1, Math.round(timeMs)),
+        hints,
+        replay,
+        device_id: getDeviceId(),
+        user_id: await getUserId(),
+      }),
+    });
+    if (!res.ok) console.error('insertHandmadeTime failed:', res.status, await res.text());
+  } catch (e) {
+    console.error('insertHandmadeTime error:', e);
+  }
+}
+
+/**
  * Attach this browser's signed-out scores (today's and yesterday's) to the signed-in
  * account, so their names link to the profile. Returns how many were claimed.
  */

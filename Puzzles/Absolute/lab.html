@@ -16,6 +16,7 @@
       <main class="play">
         <div class="meta" id="meta"></div>
 
+        <div class="tools-wrap" id="play-tools">
         <div class="toolbar">
           <div class="seg" role="group" aria-label="Tap tool">
             <button class="tool active" data-tool="red" title="Tap fills red (key 1)"><span class="dot red"></span>Red</button>
@@ -38,6 +39,8 @@
           <button id="btn-reveal">Reveal</button>
           <span class="timer" id="timer">0:00</span>
         </div>
+        </div>
+        <div class="toolbar" id="build-toolbar" hidden></div>
 
         <div class="board-wrap">
           <svg id="board" aria-label="Puzzle board"></svg>
@@ -45,7 +48,12 @@
         </div>
 
         <p class="message" id="message"></p>
-        <p class="help">
+        <p class="help" id="help-build" hidden>
+          <b>Thermo</b>: drag from the bulb to draw · <b>Fill</b>: left-click red, right-click blue ·
+          <b>Margins</b>: click to cycle a clue's color, then type a digit to fix its number by hand ·
+          Ctrl+Z undo · Ctrl+S save. More under “How to build” in the Build tab.
+        </p>
+        <p class="help" id="help-play">
           <b>Left-click</b> fills red up to the cell · <b>Right-click</b> fills blue · <b>Alt-click</b> fills gray (filled, color undecided) ·
           <b>Ctrl-click</b> (left red, right blue) marks a whole thermometer's color without filling it, and doing it again clears the mark ·
           <b>Shift-click</b> or drag marks ✕ (empty). The red ✕ and blue ✕ tools mark "not red" and "not blue" (right-click swaps them) ·
@@ -57,11 +65,13 @@
       <aside class="panel">
         <nav class="tabs">
           <button class="tab active" data-tab="gen">Generate</button>
+          <button class="tab" data-tab="build">Build</button>
           <button class="tab" data-tab="batch">Batch</button>
           <button class="tab" data-tab="log">Playlog</button>
           <button class="tab" data-tab="rules">Rules</button>
         </nav>
         <section class="tab-body" id="tab-gen"></section>
+        <section class="tab-body" id="tab-build" hidden></section>
         <section class="tab-body" id="tab-batch" hidden></section>
         <section class="tab-body" id="tab-log" hidden></section>
         <section class="tab-body" id="tab-rules" hidden>

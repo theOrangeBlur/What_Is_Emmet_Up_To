@@ -3,6 +3,9 @@ import { clueCounts, type GenResult, type GenStats } from './core/generator';
 import { logicSolve, type Grade } from './core/solver/logic';
 import type { GenParams, Puzzle } from './core/types';
 import { buildBatch } from './ui/batch';
+import { buildBuilder } from './ui/builder-panel';
+import { findBySeed, seedLibrary, type ExportedPuzzle } from './ui/library';
+import handmadeLibrary from '../hand-made/thermo-library.json';
 import { Game, type Tool } from './ui/game';
 import { GenClient } from './ui/gen-client';
 import { buildPanel, escapeHtml } from './ui/panel';
@@ -17,6 +20,9 @@ let game: Game | null = null;
 let stats: GenStats | null = null;
 let tool: Tool = 'red';
 let isDaily = false;
+/** Who owns the board: the game (play) or the puzzle builder (build). */
+let mode: 'play' | 'build' = 'play';
+const isCustom = (p: Puzzle | undefined) => !!p && p.seed.startsWith('custom-');
 
 // ---- messages / meta --------------------------------------------------------
 
@@ -27,10 +33,11 @@ function message(text: string, kind: 'info' | 'good' | 'bad' = 'info') {
 }
 
 function updateMeta() {
-  if (!game) return;
+  if (!game || mode !== 'play') return;
   const p = game.puzzle;
   const g = game.grade;
-  $('#meta').innerHTML = `${isDaily ? `<b>Daily · ${escapeHtml(p.seed.replace('daily-', ''))}</b> · ` : ''}${p.size}×${p.size} · seed <code>${escapeHtml(p.seed)}</code>${
+  const origin = isCustom(p) ? `<b>${escapeHtml(p.name || 'Untitled')}</b> · hand-built` : `seed <code>${escapeHtml(p.seed)}</code>`;
+  $('#meta').innerHTML = `${isDaily ? `<b>Daily · ${escapeHtml(p.seed.replace('daily-', ''))}</b> · ` : ''}${p.size}×${p.size} · ${origin}${
     g ? ` · <span class="lbl lbl-${g.label.replace(/\s/g, '')}">${g.label}</span>` : ''
   }`;
 }
@@ -46,7 +53,7 @@ function load(puzzle: Puzzle, grade: Grade | null, st: GenStats | null) {
   });
   game.tool = tool;
   game.wholeMode = wholeMode;
-  updateMeta();
+  setMode('play');
   panel.showStats(st, grade, { thermos: puzzle.thermos.length, size: puzzle.size });
   message('');
 }
@@ -132,6 +139,41 @@ buildBatch($('#tab-batch'), {
   },
 });
 
+// ---- builder ---------------------------------------------------------------------
+
+// The public page's hand-made puzzles start out in the library, so they can be opened and edited here.
+seedLibrary(handmadeLibrary as unknown as ExportedPuzzle[]);
+
+const builderApi = buildBuilder($('#tab-build'), {
+  svg,
+  toolbar: $('#build-toolbar'),
+  message,
+  setMeta: (html) => ($('#meta').innerHTML = html),
+  play: (p, grade, fresh) => {
+    if (fresh || !game || game.puzzle.seed !== p.seed) {
+      isDaily = false;
+      history.replaceState(null, '', location.pathname);
+      load(p, grade, null);
+    } else setMode('play');
+  },
+  edit: () => setMode('build'),
+  gamePuzzle: () => game?.puzzle ?? null,
+});
+
+function setMode(m: 'play' | 'build') {
+  mode = m;
+  $('#play-tools').hidden = m === 'build';
+  $('#build-toolbar').hidden = m !== 'build';
+  $('#help-play').hidden = m === 'build';
+  $('#help-build').hidden = m !== 'build';
+  if (m === 'build') builderApi.enter();
+  else {
+    builderApi.leave(isCustom(game?.puzzle));
+    game?.render();
+    updateMeta();
+  }
+}
+
 // ---- tabs ----------------------------------------------------------------------
 
 document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
@@ -139,6 +181,8 @@ document.querySelectorAll<HTMLButtonElement>('.tab').forEach((b) =>
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
     document.querySelectorAll<HTMLElement>('.tab-body').forEach((s) => (s.hidden = s.id !== `tab-${b.dataset.tab}`));
     if (b.dataset.tab === 'log') renderLog();
+    // Opening Build edits, unless the game is already playing the builder's puzzle.
+    if (b.dataset.tab === 'build' && mode === 'play' && !isCustom(game?.puzzle)) setMode('build');
   }),
 );
 
@@ -161,21 +205,33 @@ function setWhole(on: boolean) {
 $('#btn-whole').addEventListener('click', () => setWhole(!wholeMode));
 $('#btn-undo').addEventListener('click', () => game?.undo());
 $('#btn-redo').addEventListener('click', () => game?.redo());
-$('#btn-reset').addEventListener('click', () => game?.reset());
+$('#btn-reset').addEventListener('click', () => {
+  if (!game) return;
+  game.reset();
+  message('');
+});
 $('#btn-check').addEventListener('click', () => game?.check());
 $('#btn-hint').addEventListener('click', () => game?.hint());
 $('#btn-reveal').addEventListener('click', () => {
   if (game && !game.solved && confirm('Reveal the solution?')) game.reveal();
 });
 
-svg.addEventListener('pointerdown', (e) => game?.pointerDown(e));
-svg.addEventListener('pointermove', (e) => game?.pointerMove(e));
-svg.addEventListener('pointerup', () => game?.pointerUp());
-svg.addEventListener('pointercancel', () => game?.pointerUp());
+const owner = () => (mode === 'build' ? builderApi.builder : game);
+svg.addEventListener('pointerdown', (e) => owner()?.pointerDown(e));
+svg.addEventListener('pointermove', (e) => owner()?.pointerMove(e));
+svg.addEventListener('pointerup', () => owner()?.pointerUp());
+svg.addEventListener('pointercancel', () => owner()?.pointerUp());
 svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+  if (mode === 'build') {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      builderApi.save();
+    } else if (builderApi.key(e)) e.preventDefault();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     if (e.shiftKey) game?.redo();
@@ -258,6 +314,11 @@ function renderLog() {
     tr.addEventListener('click', () => {
       const e = log[Number(tr.dataset.i)];
       if (e.params) generateWith({ ...e.params, seed: e.seed }, e.seed.startsWith('daily-'));
+      else if (e.seed.startsWith('custom-')) {
+        const entry = findBySeed(e.seed);
+        if (entry) builderApi.open(entry, true);
+        else message('That hand-built puzzle is no longer in the library.', 'bad');
+      }
     }),
   );
 }
@@ -266,9 +327,12 @@ function renderLog() {
 
 const q = new URLSearchParams(location.search);
 const fromUrl = paramsFromQuery(location.search);
-if (q.has('daily')) generateWith(dailyParams(q.get('daily')!), true);
-else if (fromUrl) generateWith(fromUrl);
+let started: Promise<void>;
+if (q.has('daily')) started = generateWith(dailyParams(q.get('daily')!), true);
+else if (fromUrl) started = generateWith(fromUrl);
 else {
   panel.write(loadSavedParams());
-  generateWith(dailyParams(todayString()), true).then(() => panel.write(loadSavedParams()));
+  started = generateWith(dailyParams(todayString()), true).then(() => panel.write(loadSavedParams()));
 }
+// ?build opens straight into the builder once the startup puzzle is loaded.
+if (q.has('build')) started.then(() => document.querySelector<HTMLButtonElement>('.tab[data-tab="build"]')!.click());

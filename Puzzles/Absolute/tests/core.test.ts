@@ -11,6 +11,7 @@ import type { ClueKind, PuzzleCore } from '../src/core/types';
 import { PRESETS } from '../src/core/presets';
 import { addDays, dailyParams, dayKey, msUntilNextDay, siteDailyParams } from '../src/core/daily';
 import { TUTORIAL_PUZZLE } from '../src/core/tutorial-puzzle';
+import { HANDMADE } from '../src/core/handmade';
 
 function randomPuzzle(n: number, seed: string): PuzzleCore {
   const rng = new Rng(seed);
@@ -221,5 +222,24 @@ describe('tutorial puzzle', () => {
     expect(steps[1].lines).toEqual([0]);
     // After those two moves the board must not be solved yet, so the player finishes it alone.
     expect(steps.length).toBeGreaterThan(2);
+  });
+});
+
+describe('hand-made puzzles', () => {
+  it('loads every puzzle in the library, each seed once', () => {
+    expect(HANDMADE.length).toBeGreaterThan(0);
+    expect(new Set(HANDMADE.map((p) => p.seed)).size).toBe(HANDMADE.length);
+    expect(HANDMADE[0].name).toBe('Getting Started');
+  });
+  it.each(HANDMADE.map((p) => [p.name, p] as const))('%s is unique, solvable by logic, and its solution meets every clue', (_name, p) => {
+    expect(p.solution.length).toBe(p.thermos.length);
+    expect(checkUnique(p)).toBe('unique');
+    expect(logicSolve(p).solved).toBe(true);
+    const counts = lineCounts(p.size, cellStates(p.size, p.thermos, p.solution));
+    for (let line = 0; line < 2 * p.size; line++) {
+      const c = clueOf(p, line);
+      if (c.kind !== 'none') expect(countFor(c.kind, counts, line)).toBe(c.value);
+      expect(c.kind === 'black' && c.value === 0).toBe(false);
+    }
   });
 });

@@ -1,5 +1,7 @@
-// The public page: Daily Challenge (5x5 Medium, timed, leaderboard) and Free Play (any size
-// 5-10, Easy/Medium/Hard). The designer's lab is lab.html / lab.ts.
+// The public page: Daily Challenge (5x5 Medium, timed, leaderboard), Free Play (any size
+// 5-10, Easy/Medium/Hard) and Hand-made (the designer's own puzzles, in order; the first
+// four are the wordless introduction). The old guided tutorial (ui/tutorial.ts) is unwired.
+// The designer's lab is lab.html / lab.ts.
 import { DEFAULT_PARAMS, type GenResult } from './core/generator';
 import { dayKey, dayKeyToString, siteDailyParams } from './core/daily';
 import { PRESETS } from './core/presets';
@@ -7,13 +9,13 @@ import { logicSolve } from './core/solver/logic';
 import type { GenParams, Puzzle, ThermoState } from './core/types';
 import { Game, type Tool } from './ui/game';
 import { GenClient } from './ui/gen-client';
-import { runTutorial, type TutorialRun } from './ui/tutorial';
-import { TUTORIAL_PUZZLE } from './core/tutorial-puzzle';
+import { HANDMADE, HANDMADE_INTRO, handmadeTools } from './core/handmade';
 import {
   claimDeviceScores,
   fetchDaily,
   fetchMyScore,
   formatTime,
+  insertHandmadeTime,
   insertScore,
   nextDailyCountdown,
   renderLeaderboard,
@@ -33,13 +35,13 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const svg = document.querySelector<SVGSVGElement>('#board')!;
 const client = new GenClient();
 
-type Mode = 'daily' | 'free' | 'tutorial';
+type Mode = 'daily' | 'free' | 'handmade';
 let mode: Mode = 'daily';
 let game: Game | null = null;
 let tool: Tool = 'red';
 let wholeMode = false;
-let tutorialRun: TutorialRun | null = null;
-const TUTORIAL_SEEN = 'thermo_tutorial_seen';
+/** Tools on offer (null = all). Hand-made puzzles start with fewer and add them as needed. */
+let toolset: { tools: ReadonlySet<Tool>; whole: boolean } | null = null;
 /** Bumped on every mode switch / new puzzle so stale async work can tell it's stale. */
 let epoch = 0;
 
@@ -182,6 +184,8 @@ function startGame(puzzle: Puzzle, onSolved: (g: Game) => void, onChange?: (g: G
   });
   game.tool = tool;
   game.wholeMode = wholeMode;
+  game.tools = toolset?.tools ?? null;
+  game.allowWhole = toolset?.whole ?? true;
   // The clue margin is on the left (34 units) and a 6-unit pad on the right of a
   // 40n-unit grid. On wide screens, this shift centers the grid itself, not grid + clues.
   const total = 34 + 40 * puzzle.size + 6;
@@ -264,11 +268,8 @@ async function openDaily() {
     // The board stays covered until BEGIN so the clock is fair.
     const wrap = div('start-container');
     wrap.append(div('cover-text', '5×5 · Medium · timed'), button('start-btn', 'BEGIN', begin));
-    // First visit: point new players at the tutorial before the clock starts.
-    if (!load<boolean>(TUTORIAL_SEEN, false)) {
-      const nudge = button('pill tut-nudge', 'New here? Try the tutorial', () => setMode('tutorial'));
-      wrap.append(nudge);
-    }
+    // New players: point them at the introduction levels before the clock starts.
+    if (!hasCompletedDaily()) wrap.append(button('pill tut-nudge', 'New here? Start here', () => setMode('handmade')));
     cover(wrap);
   }
 }
@@ -297,6 +298,7 @@ async function finishDaily(k: number, g: Game) {
   const hints = g.hints;
   const cur = load<DailyLocal>(dailyKey(k), {});
   save(dailyKey(k), { ...cur, done: { timeMs, hints }, board: undefined });
+  renderStartHere();
   showControls(false);
   window.Awards?.unlock('thermo_daily');
   if (hints === 0) window.Awards?.unlock('thermo_nohint');
@@ -462,54 +464,165 @@ function renderBest(s: FreeSettings) {
   lb.appendChild(div('lb-note', 'solves without hints'));
 }
 
-// ---- tutorial ----------------------------------------------------------------------
+// ---- hand-made -----------------------------------------------------------------------
+// Puzzles built by hand (src/core/handmade.ts), open to everyone and played in order: each
+// solve opens the next one. The first HANDMADE_INTRO levels are the introduction and teach the
+// game without words; the rest (and the group labels) appear once those are solved. No timer
+// or times are shown; each solve's time goes to Supabase thermo_handmade_times for the designer.
 
-function openTutorial() {
-  ++epoch;
-  save(TUTORIAL_SEEN, true);
+const HANDMADE_PROGRESS = 'thermo_handmade_progress';
+interface HandmadeProgress {
+  /** Seeds of the puzzles solved (a reveal doesn't count). */
+  solved: string[];
+}
+const handmadeProgress = (): HandmadeProgress => {
+  const p = load<Partial<HandmadeProgress>>(HANDMADE_PROGRESS, {});
+  return { solved: Array.isArray(p.solved) ? p.solved : [] };
+};
+const hmSolved = (i: number, p = handmadeProgress()) => p.solved.includes(HANDMADE[i].seed);
+const hmOpen = (i: number, p = handmadeProgress()) => i === 0 || hmSolved(i - 1, p);
+
+const introDone = (p = handmadeProgress()) => HANDMADE.slice(0, HANDMADE_INTRO).every((_, i) => hmSolved(i, p));
+
+/** Set once a signed-in player's account turns out to have a daily solve (any device). */
+let accountHasDaily = false;
+
+/** True once this player has completed a daily: on this device, or on their account. */
+function hasCompletedDaily(): boolean {
+  if (accountHasDaily) return true;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('thermo_daily_') && load<DailyLocal>(key, {}).done) return true;
+    }
+  } catch {
+    /* no storage */
+  }
+  return false;
+}
+
+/** A signed-in player who solved a daily on another device has the daily comment perk. */
+async function checkAccountDaily() {
+  if (hasCompletedDaily()) return;
+  try {
+    accountHasDaily = !!(await window.Unlocks?.has('perk:comment_thermo_daily'));
+  } catch {
+    /* treat as no */
+  }
+  if (accountHasDaily) renderStartHere();
+}
+
+/** The pulsing "start here" on the Hand-made button, until the player completes a daily. */
+function renderStartHere() {
+  $('#start-here').hidden = mode === 'handmade' || hasCompletedDaily();
+}
+
+function openHandmade(index?: number) {
+  const my = ++epoch;
   document.body.classList.remove('is-daily');
-  applyName(TUTORIAL_PUZZLE.size);
-  setMeta(`Tutorial · ${TUTORIAL_PUZZLE.size}×${TUTORIAL_PUZZLE.size} · no timer`);
-  cover(null);
   after();
   message('');
-  showComments(null);
+  showComments('thermo_free', 'freeplay');
+
+  const p = handmadeProgress();
+  let i = index ?? HANDMADE.findIndex((_, j) => !hmSolved(j, p));
+  if (i < 0) i = HANDMADE.length - 1; // all solved: stay on the last one
+  if (!hmOpen(i, p)) return;
+  const puzzle = HANDMADE[i];
+  applyName(puzzle.size);
+  setMeta(`Hand-made ${i + 1}/${HANDMADE.length} · ${puzzle.name}`);
+  cover(null);
+  showControls(true);
+  const t = handmadeTools(i);
+  const tools: Tool[] = ['red', 'x'];
+  if (t.blue) tools.push('blue', 'xr', 'xb');
+  if (t.either) tools.push('any');
+  applyToolset({ tools: new Set(tools), whole: t.whole });
+  startGame(puzzle, (g) => my === epoch && finishHandmade(i, g));
+  renderHandmadeList(i);
+  announceNewTools(i);
+}
+
+/** On the puzzle where a tool first appears, the new buttons glow for a moment (no words). */
+function announceNewTools(i: number) {
+  const now = handmadeTools(i);
+  const before = handmadeTools(i - 1);
+  let glow: string[] = [];
+  if (now.blue && !before.blue) glow = ['.tool[data-tool="blue"]', '.tool[data-tool="xr"]', '.tool[data-tool="xb"]'];
+  else if (now.either && !before.either) glow = ['.tool[data-tool="any"]', '#btn-whole'];
+  document.querySelectorAll('.hm-new').forEach((b) => b.classList.remove('hm-new')); // a glow left from the last puzzle
+  for (const sel of glow) {
+    const b = $(sel);
+    b.classList.remove('hm-new');
+    void b.offsetWidth; // restart the animation
+    b.classList.add('hm-new');
+    b.addEventListener('animationend', () => b.classList.remove('hm-new'), { once: true });
+  }
+}
+
+function finishHandmade(i: number, g: Game) {
+  showControls(false);
+  const p = handmadeProgress();
+  const seed = HANDMADE[i].seed;
+  const replay = p.solved.includes(seed);
+  insertHandmadeTime(seed, g.elapsedMs, g.hints, replay);
+  const wasIntroDone = introDone(p);
+  if (!replay) p.solved.push(seed);
+  save(HANDMADE_PROGRESS, p);
+  // Finishing the introduction reveals the advanced levels, with a little show.
+  renderHandmadeList(i, !wasIntroDone && introDone(p));
+
+  const box = div('daily-recap');
+  const last = i === HANDMADE.length - 1;
+  box.append(div('recap-solved', last ? `All ${HANDMADE.length} hand-made puzzles solved!` : 'solved!'));
+  if (!last) box.append(button('start-btn', 'NEXT', () => openHandmade(i + 1)));
+  else box.append(button('pill', 'Free Play', () => setMode('free')));
+  after(box);
+  message('');
+}
+
+/**
+ * The level list in the side column. current = the puzzle on the board. Until the
+ * introduction is done it shows only those levels, with no labels; after that, two
+ * bracketed groups: introduction and advanced. reveal = animate that change.
+ */
+function renderHandmadeList(current: number, reveal = false) {
   const lb = $('#leaderboard');
   lb.innerHTML = '';
-  lb.append(div('lb-title', 'tutorial'), div('lb-note', 'a small practice board · no timer · no score'));
-  setTool('red');
-  setWhole(false);
-  const g = startGame(TUTORIAL_PUZZLE, () => finishTutorial(), () => tutorialRun?.boardChanged());
-  showControls(true);
-  tutorialRun = runTutorial({
-    game: g,
-    box: $('#tutorial-box'),
-    controls: $('#controls'),
-    onHandOff: () => {
-      tutorialRun = null;
-      message('Column 3 needs 2 blue. Right-click (or pick Blue) to fill.', 'info');
-    },
-  });
-}
+  lb.appendChild(div('lb-title', 'hand-made puzzles'));
+  const p = handmadeProgress();
+  const grouped = introDone(p);
+  const list = div(`hm-list${reveal ? ' hm-reveal' : ''}`);
 
-function finishTutorial() {
-  stopTutorial();
-  showControls(false);
-  message('');
-  const box = div('daily-recap');
-  box.append(
-    div('recap-solved', 'Done! Look at you!'),
-    div('recap-stats', 'Have fun on the bigger boards 😈'),
-    button('start-btn', 'PLAY TODAY’S DAILY', () => setMode('daily')),
-    button('pill', 'Free Play', () => setMode('free')),
-  );
-  after(box);
-}
+  const row = (i: number, delay: number) => {
+    const puz = HANDMADE[i];
+    const open = hmOpen(i, p);
+    const solved = hmSolved(i, p);
+    const r = div(`hm-row ${open ? 'hm-open' : 'hm-locked'}${solved ? ' hm-solved' : ''}${i === current ? ' hm-current' : ''}`);
+    r.style.setProperty('--d', `${delay}ms`);
+    r.append(div('hm-num', String(i + 1)), div('hm-name', open ? puz.name : '???'), div('hm-status', !open ? '🔒' : solved ? '✓' : i === current ? '▶' : ''));
+    if (open) {
+      r.addEventListener('click', () => {
+        if (i === current && game && !game.solved) return;
+        if (game && !game.solved && game.states.some((st) => st.level > 0) && !confirm('Switch puzzles? This board will be lost.')) return;
+        openHandmade(i);
+      });
+    }
+    return r;
+  };
+  const group = (label: string, cls: string, from: number, to: number, delay0: number) => {
+    const rows = div('hm-rows');
+    for (let i = from; i < to; i++) rows.append(row(i, delay0 + (i - from) * 90));
+    if (!grouped) return rows;
+    const g = div(`hm-group ${cls}`);
+    g.append(div('hm-label', label), div('hm-bracket'), rows);
+    return g;
+  };
 
-function stopTutorial() {
-  tutorialRun?.stop();
-  tutorialRun = null;
-  $('#tutorial-box').hidden = true;
+  list.append(group('introduction', 'hm-intro', 0, Math.min(HANDMADE_INTRO, HANDMADE.length), 0));
+  if (grouped && HANDMADE.length > HANDMADE_INTRO) list.append(group('advanced', 'hm-adv', HANDMADE_INTRO, HANDMADE.length, 500));
+  lb.appendChild(list);
+  lb.appendChild(div('lb-note', 'solve one to open the next'));
 }
 
 // ---- mode toggle + free settings ------------------------------------------------
@@ -518,20 +631,21 @@ function setMode(m: Mode) {
   mode = m;
   $('#mode-daily').classList.toggle('active', m === 'daily');
   $('#mode-free').classList.toggle('active', m === 'free');
-  $('#mode-tutorial').classList.toggle('active', m === 'tutorial');
+  $('#mode-handmade').classList.toggle('active', m === 'handmade');
   $('#free-bar').hidden = m !== 'free';
-  document.body.classList.toggle('is-tutorial', m === 'tutorial');
+  document.body.classList.toggle('is-handmade', m === 'handmade');
+  renderStartHere();
   game = null;
-  stopTutorial();
+  applyToolset(null);
   stopGenerating();
   history.replaceState(null, '', m === 'daily' ? location.pathname : `?${m}`);
   if (m === 'daily') openDaily();
   else if (m === 'free') openFree();
-  else openTutorial();
+  else openHandmade();
 }
 $('#mode-daily').addEventListener('click', () => mode !== 'daily' && setMode('daily'));
 $('#mode-free').addEventListener('click', () => mode !== 'free' && setMode('free'));
-$('#mode-tutorial').addEventListener('click', () => setMode('tutorial'));
+$('#mode-handmade').addEventListener('click', () => mode !== 'handmade' && setMode('handmade'));
 
 function readFreeBar() {
   save(FREE_KEY, { size: Number($<HTMLSelectElement>('#free-size').value), diff: $<HTMLSelectElement>('#free-diff').value });
@@ -554,12 +668,14 @@ $('#free-new').addEventListener('click', () => {
 // ---- toolbar -----------------------------------------------------------------------
 
 function setTool(t: Tool) {
+  if (toolset && !toolset.tools.has(t)) return;
   tool = t;
   if (game) game.tool = t;
   document.querySelectorAll<HTMLButtonElement>('.tool[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
 }
 document.querySelectorAll<HTMLButtonElement>('.tool[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
 function setWhole(on: boolean) {
+  if (on && toolset && !toolset.whole) return;
   wholeMode = on;
   if (game) game.wholeMode = on;
   const b = $('#btn-whole');
@@ -567,6 +683,19 @@ function setWhole(on: boolean) {
   b.setAttribute('aria-pressed', String(on));
 }
 $('#btn-whole').addEventListener('click', () => setWhole(!wholeMode));
+
+/** Show only the tools on offer, and drop a picked tool that's no longer there. */
+function applyToolset(ts: typeof toolset) {
+  toolset = ts;
+  document.querySelectorAll<HTMLButtonElement>('.tool[data-tool]').forEach((b) => (b.hidden = !!ts && !ts.tools.has(b.dataset.tool as Tool)));
+  $('#btn-whole').hidden = !!ts && !ts.whole;
+  if (ts && !ts.tools.has(tool)) setTool('red');
+  if (ts && !ts.whole) setWhole(false);
+  if (game) {
+    game.tools = ts?.tools ?? null;
+    game.allowWhole = ts?.whole ?? true;
+  }
+}
 $('#btn-undo').addEventListener('click', () => game?.undo());
 $('#btn-redo').addEventListener('click', () => game?.redo());
 $('#btn-reset').addEventListener('click', () => game?.reset());
@@ -575,7 +704,7 @@ $('#btn-hint').addEventListener('click', () => hint());
 $('#btn-reveal').addEventListener('click', () => reveal());
 
 function hint() {
-  if (!game || game.solved) return;
+  if (!game || game.solved || mode === 'handmade') return; // no hints in hand-made puzzles
   game.hint();
   if (mode === 'daily') {
     // Save the count now: a hint doesn't change the board, so it wouldn't be saved otherwise.
@@ -602,7 +731,10 @@ function reveal() {
     g.reveal();
     showControls(false);
     const box = div('daily-recap');
-    box.append(div('recap-stats', 'revealed'), button('start-btn', 'NEXT', () => openFree()));
+    // A revealed hand-made puzzle isn't solved, so it doesn't open the next one.
+    const hm = mode === 'handmade';
+    const again = hm ? HANDMADE.findIndex((h) => h.seed === g.puzzle.seed) : -1;
+    box.append(div('recap-stats', 'revealed'), hm ? button('start-btn', 'TRY AGAIN', () => openHandmade(again)) : button('start-btn', 'NEXT', () => openFree()));
     after(box);
   }
 }
@@ -642,7 +774,9 @@ setInterval(() => {
 // ---- start -------------------------------------------------------------------------
 
 const startParams = new URLSearchParams(location.search);
-setMode(startParams.has('tutorial') ? 'tutorial' : startParams.has('free') ? 'free' : 'daily');
+// ?tutorial is the old tutorial's link; the introduction levels replace it.
+setMode(startParams.has('free') ? 'free' : startParams.has('handmade') || startParams.has('tutorial') ? 'handmade' : 'daily');
+checkAccountDaily();
 
 // A daily solved signed out has no account on it. Once signed in, claim it so the
 // name links to the profile, then redraw the board (times only if today is finished).
@@ -654,7 +788,10 @@ async function claimScores() {
 claimScores();
 window.MonthBoard?.announce('thermo');
 window.Auth?.onAuthStateChange?.((session) => {
-  if (session) claimScores();
+  if (session) {
+    claimScores();
+    checkAccountDaily();
+  }
 });
 
 // Local testing only: lets a browser script read the current puzzle.

@@ -42,6 +42,9 @@ export class Game {
   tool: Tool = 'red';
   /** When on, red/blue/either taps set the whole thermometer's color instead of filling. */
   wholeMode = false;
+  /** The tools this board allows (null = all), and whether whole-thermometer marking is on offer. */
+  tools: ReadonlySet<Tool> | null = null;
+  allowWhole = true;
   solved = false;
   revealed = false;
   hints = 0;
@@ -127,9 +130,12 @@ export class Game {
     if (e.shiftKey || e.button === 1) action = 'x';
     else if (e.altKey) action = 'any';
     else if (e.button === 2) action = RIGHT_OF[this.tool];
+    // A restricted toolset (hand-made puzzles): a locked shortcut falls back. Right-click
+    // without blue marks ✕; anything else locked does what the picked tool does.
+    if (this.tools && !this.tools.has(action)) action = e.button === 2 && this.tools.has('x') ? 'x' : this.tool;
     const before = this.snap();
     this.setOverlay(null);
-    const whole = this.wholeMode || e.ctrlKey || e.metaKey;
+    const whole = this.allowWhole && (this.wholeMode || e.ctrlKey || e.metaKey);
     const mark = MARK_OF[action];
     if (whole && mark === undefined) {
       // Mark the whole thermometer's color without filling. Same color again clears it.
