@@ -655,5 +655,43 @@
       "time_ms": 94665,
       "guesses": 1
     }
+  ],
+  "20261124": [
+    {
+      "name": "KEVIN",
+      "time_ms": 27276,
+      "guesses": 1
+    },
+    {
+      "name": "BIGRED",
+      "time_ms": 114434,
+      "guesses": 1
+    }
+  ],
+  "20261125": [
+    {
+      "name": "KEVIN",
+      "time_ms": 5292,
+      "guesses": 1
+    },
+    {
+      "name": "DEREK",
+      "time_ms": 11934,
+      "guesses": 1
+    }
+  ],
+  "20261126": [
+    {
+      "name": "JIMBO",
+      "time_ms": 17379,
+      "guesses": 1
+    }
+  ],
+  "20261128": [
+    {
+      "name": "KEVIN",
+      "time_ms": 25315,
+      "guesses": 1
+    }
   ]
 }
