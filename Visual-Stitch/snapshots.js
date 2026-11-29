@@ -436,6 +436,7 @@ function findCurrentClip(currentTime) {
   return result;
 }
 
+
 // ────────────────────────────────────────────────────────────────────────────
 
 const video = document.getElementById('compilation-video');
@@ -444,10 +445,19 @@ const monthSelector = document.getElementById('month-selector');
 const monthStartSelect = document.getElementById('month-start');
 const monthEndSelect = document.getElementById('month-end');
 const jumpBtn = document.getElementById('jump-btn');
+const onThisDayBtn = document.getElementById('on-this-day-btn');
+const onThisDayNote = document.getElementById('on-this-day-note');
 const statsDiv = document.getElementById('compilation-stats');
 const timelineBar = document.getElementById('timeline-bar');
+const yearChips = document.getElementById('year-chips');
 
+// Normalized metadata: years[], months[] and clips[], where every month and
+// clip carries the year whose video it's in, and times are relative to that
+// video. See normalizeMetadata().
 let compilationMetadata = null;
+let currentYear = null;    // year whose video is loaded
+let pendingSeek = null;    // {time, play}, applied once the loaded video is ready
+let videoVersion = '';     // cache-bust query from the metadata timestamp
 
 // Environment detection - use local files on localhost, GCS in production
 const isLocal = window.location.hostname === 'localhost'
@@ -455,17 +465,36 @@ const isLocal = window.location.hostname === 'localhost'
              || window.location.protocol === 'file:';
 
 const config = {
-  videoUrl: isLocal
-    ? './output/compilation.mp4'
-    : 'https://storage.googleapis.com/emmet-daily-snapshots/compilation.mp4',
+  // One video per year; the file name comes from the metadata
+  videoBase: isLocal
+    ? './output/'
+    : 'https://storage.googleapis.com/emmet-daily-snapshots/',
   metadataUrl: isLocal
     ? './output/compilation-metadata.json'
     : './compilation-metadata.json',  // committed to repo, served same-origin (no CORS needed)
-  fallbackVideoUrl: './output/compilation.mp4',
+  fallbackVideoBase: './output/',
   fallbackMetadataUrl: 'https://storage.googleapis.com/emmet-daily-snapshots/compilation-metadata.json'
 };
 
 console.log('Environment:', isLocal ? 'LOCAL' : 'PRODUCTION');
+
+// Older metadata described one video of the whole archive, with no years.
+// Treat that as a single "year" so everything below has one shape to handle.
+function normalizeMetadata(md) {
+  md.months = md.months || [];
+  md.clips = md.clips || [];
+  if (!md.years || !md.years.length) {
+    const year = 'all';
+    md.years = [{ year, video: 'compilation.mp4', duration: md.total_duration || 0, clip_count: md.clip_count || 0 }];
+    md.months.forEach(m => { m.year = year; });
+    md.clips.forEach(c => { c.year = year; });
+  }
+  return md;
+}
+
+function yearInfo(year) {
+  return compilationMetadata.years.find(y => y.year === year);
+}
 
 // Format month string (2025-01 -> January 2025)
 function formatMonth(monthStr) {
@@ -481,7 +510,20 @@ function formatDuration(seconds) {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-// Populate month dropdowns
+// Global month indexes of a year's first and last months
+function yearMonthRange(year) {
+  const months = compilationMetadata.months;
+  let first = -1, last = -1;
+  months.forEach((m, idx) => {
+    if (m.year !== year) return;
+    if (first < 0) first = idx;
+    last = idx;
+  });
+  return [first, last];
+}
+
+// Populate month dropdowns. They list every month of every year; the default
+// range is the newest year.
 function populateMonthSelects(months) {
   monthStartSelect.innerHTML = '';
   monthEndSelect.innerHTML = '';
@@ -502,15 +544,15 @@ function populateMonthSelects(months) {
     monthEndSelect.appendChild(optEnd);
   });
 
-  // Default: select first and last month
-  monthStartSelect.value = 0;
-  monthEndSelect.value = months.length - 1;
+  const newest = compilationMetadata.years[compilationMetadata.years.length - 1].year;
+  const [first, last] = yearMonthRange(newest);
+  monthStartSelect.value = first;
+  monthEndSelect.value = last;
 
   monthStartSelect.disabled = false;
   monthEndSelect.disabled = false;
   jumpBtn.disabled = false;
   syncSelectColors();
-  buildTimeline();
   buildCustomDropdowns();
 }
 
@@ -526,6 +568,8 @@ function syncSelectColors() {
 // Build custom dropdown replacements for native selects (full hover styling)
 function buildCustomDropdowns() {
   document.querySelectorAll('.custom-select').forEach(el => el.remove());
+  const months = compilationMetadata.months;
+  const showYearHeaders = compilationMetadata.years.length > 1;
 
   [monthStartSelect, monthEndSelect].forEach(nativeSelect => {
     nativeSelect.classList.add('has-custom');
@@ -550,7 +594,18 @@ function buildCustomDropdowns() {
       });
     }
 
+    let lastYear = null;
     Array.from(nativeSelect.options).forEach(opt => {
+      const year = months[parseInt(opt.value)].year;
+      if (showYearHeaders && year !== lastYear) {
+        const header = document.createElement('div');
+        header.className = 'custom-select-group';
+        header.textContent = year;
+        header.addEventListener('click', e => e.stopPropagation());
+        panel.appendChild(header);
+      }
+      lastYear = year;
+
       const div = document.createElement('div');
       div.className = 'custom-select-option';
       div.textContent = opt.textContent;
@@ -573,6 +628,11 @@ function buildCustomDropdowns() {
         if (s !== wrapper) s.classList.remove('open');
       });
       wrapper.classList.toggle('open');
+      // With a couple of years of months the list scrolls; start at the pick
+      const selected = panel.querySelector('.custom-select-option.selected');
+      if (wrapper.classList.contains('open') && selected) {
+        panel.scrollTop = selected.offsetTop - panel.clientHeight / 2 + selected.offsetHeight / 2;
+      }
     });
 
     updateTrigger();
@@ -651,18 +711,115 @@ function getMonthColor(monthStr) {
   return MONTH_COLORS[num] || '#888';
 }
 
-// Build timeline segments from metadata (called once both metadata + duration are ready)
+// ── Year switching ──────────────────────────────────────────────────────────
+
+// Show a year's video. Seeks to seekTo (seconds into that year) and plays if
+// asked, once the video is ready. Swapping years reloads the <video>.
+function loadYear(year, { seekTo = 0, play = false } = {}) {
+  const info = yearInfo(year);
+  if (!info) return;
+
+  if (year === currentYear) {
+    seekVideo(seekTo, play);
+    return;
+  }
+
+  currentYear = year;
+  hasPausedAtEnd = false;
+  triedFallback = false;
+  pendingSeek = { time: seekTo, play };
+  videoSource.src = config.videoBase + info.video + videoVersion;
+  console.log('Video URL:', videoSource.src);
+  video.load();
+
+  // The globe follows only the loaded year's clips
+  clipLocations = compilationMetadata.clips.filter(c => c.year === year && c.lat != null && c.lng != null);
+  globeLastClipIdx = -1;
+  globeLastMonthKey = null;
+
+  buildYearChips();
+  buildTimeline();
+}
+
+// Seek within the loaded video, or queue it until the video is ready
+function seekVideo(time, play) {
+  if (video.readyState >= 1) {
+    video.currentTime = time;
+    if (play) video.play().catch(e => console.log('Play failed:', e));
+  } else {
+    pendingSeek = { time, play };
+  }
+}
+
+// One chip per year, painted with that year's month colors
+function buildYearChips() {
+  if (!yearChips || !compilationMetadata) return;
+  const years = compilationMetadata.years;
+  yearChips.innerHTML = '';
+  if (years.length < 2) {
+    yearChips.hidden = true;
+    return;
+  }
+  yearChips.hidden = false;
+
+  years.forEach(y => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'year-chip' + (y.year === currentYear ? ' active' : '');
+    chip.textContent = y.year;
+    chip.title = `${y.clip_count} clips · ${formatDuration(y.duration)}`;
+    const colors = compilationMetadata.months.filter(m => m.year === y.year).map(m => getMonthColor(m.month));
+    chip.style.background = colors.length > 1
+      ? `linear-gradient(90deg, ${colors.join(', ')})`
+      : (colors[0] || '#888');
+    chip.addEventListener('click', () => {
+      spawnParticles(chip);
+      selectYear(y.year);
+    });
+    yearChips.appendChild(chip);
+  });
+}
+
+// A chip click: the whole year becomes the From/To range, cued up at its start
+function selectYear(year) {
+  const [first, last] = yearMonthRange(year);
+  monthStartSelect.value = first;
+  monthEndSelect.value = last;
+  syncSelectColors();
+  if (year === currentYear) {
+    video.pause();
+    seekVideo(0, false);
+  } else {
+    loadYear(year, { seekTo: 0, play: false });
+  }
+  updateTimelineSelection();
+  mountMonthComments();
+}
+
+// ── Timeline ────────────────────────────────────────────────────────────────
+
+// Duration of the loaded year: the video's own once known, else the metadata's
+function currentYearDuration() {
+  if (video.duration && isFinite(video.duration)) return video.duration;
+  const info = currentYear && yearInfo(currentYear);
+  return info ? info.duration : 0;
+}
+
+// Build timeline segments for the loaded year's months
 function buildTimeline() {
-  if (!compilationMetadata || !video.duration) return;
+  if (!compilationMetadata || !currentYear) return;
+  const duration = currentYearDuration();
+  if (!duration) return;
   timelineBar.innerHTML = '';
 
   compilationMetadata.months.forEach((m, idx) => {
+    if (m.year !== currentYear) return;
     const seg = document.createElement('div');
     seg.className = 'timeline-segment';
     seg.dataset.idx = idx;
     seg.style.background = getMonthColor(m.month);
-    seg.style.left = `${(m.start / video.duration) * 100}%`;
-    seg.style.width = `${((m.end - m.start) / video.duration) * 100}%`;
+    seg.style.left = `${(m.start / duration) * 100}%`;
+    seg.style.width = `${((m.end - m.start) / duration) * 100}%`;
     timelineBar.appendChild(seg);
   });
 
@@ -685,7 +842,8 @@ function updateTimelineSelection() {
   });
 }
 
-// Jump video to selected month range
+// Jump video to selected month range, swapping years if the From month is in
+// another year's video
 function jumpToSelection() {
   hasPausedAtEnd = false;
   if (!compilationMetadata) {
@@ -693,47 +851,78 @@ function jumpToSelection() {
     return;
   }
 
-  const startIdx = parseInt(monthStartSelect.value);
-  const startMonth = compilationMetadata.months[startIdx];
-  const targetTime = startMonth?.start || 0;
+  const startMonth = compilationMetadata.months[parseInt(monthStartSelect.value)];
+  if (!startMonth || typeof startMonth.start !== 'number') return;
+  loadYear(startMonth.year, { seekTo: startMonth.start, play: true });
+}
 
-  console.log('Jump requested:', {
-    startIdx,
-    startMonth,
-    targetTime,
-    videoDuration: video.duration,
-    videoReadyState: video.readyState,
-    seekable: video.seekable.length > 0 ?
-      `${video.seekable.start(0)} - ${video.seekable.end(0)}` : 'none'
-  });
+// ── On this day ─────────────────────────────────────────────────────────────
 
-  if (startMonth && typeof startMonth.start === 'number') {
-    // Check if video is ready for seeking
-    if (video.readyState >= 1) {
-      console.log('Seeking to:', targetTime);
-      video.currentTime = targetTime;
+// Day of year in a fixed non-leap year, so Feb 29 lands next to Mar 1
+function dayOfYear(month, day) {
+  return Math.round((Date.UTC(2001, month - 1, day) - Date.UTC(2001, 0, 1)) / 86400000);
+}
 
-      // Verify the seek worked
-      setTimeout(() => {
-        console.log('After seek, currentTime:', video.currentTime);
-      }, 100);
+// The clip from an earlier year closest to today's date on the calendar.
+// Ties go to the most recent year, then to the first clip of that day.
+function findOnThisDay() {
+  if (!compilationMetadata) return null;
+  const today = new Date();
+  const thisYear = today.getFullYear();
+  const todayDoy = dayOfYear(today.getMonth() + 1, today.getDate());
 
-      video.play().catch(e => console.log('Play failed:', e));
-    } else {
-      // Video not ready, wait for loadedmetadata
-      console.log('Video not ready, waiting...');
-      video.addEventListener('loadedmetadata', function seekWhenReady() {
-        console.log('Video ready, now seeking to:', targetTime);
-        video.currentTime = targetTime;
-        video.play().catch(e => console.log('Play failed:', e));
-        video.removeEventListener('loadedmetadata', seekWhenReady);
-      });
-      video.load();
+  let best = null;
+  compilationMetadata.clips.forEach(c => {
+    if (!c.date || !yearInfo(c.year)) return;
+    const [y, m, d] = c.date.split('-').map(Number);
+    if (!(y < thisYear)) return;
+    const diff = Math.abs(dayOfYear(m, d) - todayDoy);
+    const dist = Math.min(diff, 365 - diff);
+    if (!best
+        || dist < best.dist
+        || (dist === best.dist && y > best.y)
+        || (dist === best.dist && y === best.y && c.t < best.clip.t)) {
+      best = { clip: c, dist, y, m, d };
     }
+  });
+  return best && { ...best, yearsAgo: thisYear - best.y };
+}
+
+function describeOnThisDay(hit) {
+  const when = new Date(hit.y, hit.m - 1, hit.d)
+    .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const ago = hit.yearsAgo === 1 ? 'a year ago' : `${hit.yearsAgo} years ago`;
+  const slack = hit.dist === 0 ? 'to the day'
+    : `give or take ${hit.dist} day${hit.dist === 1 ? '' : 's'}`;
+  return `${when}: ${ago}, ${slack}`;
+}
+
+function jumpToOnThisDay() {
+  const hit = findOnThisDay();
+  if (!hit) return;
+  const clip = hit.clip;
+  const months = compilationMetadata.months;
+  let monthIdx = -1;
+  months.forEach((m, idx) => {
+    if (m.year === clip.year && clip.t >= m.start) monthIdx = idx;
+  });
+  if (monthIdx >= 0) {
+    monthStartSelect.value = monthIdx;
+    monthEndSelect.value = monthIdx;
+    syncSelectColors();
+  }
+  hasPausedAtEnd = false;
+  loadYear(clip.year, { seekTo: clip.t, play: true });
+  updateTimelineSelection();
+  mountMonthComments();
+  if (onThisDayNote) {
+    onThisDayNote.textContent = describeOnThisDay(hit);
+    onThisDayNote.hidden = false;
   }
 }
 
-// Fetch metadata and initialize controls
+// ── Loading ─────────────────────────────────────────────────────────────────
+
 // One comment thread per month, following the "From" month.
 function mountMonthComments() {
   const slot = document.getElementById('snapshot-comments');
@@ -742,6 +931,7 @@ function mountMonthComments() {
   if (slot && m && window.Comments) Comments.mount(slot, 'snapshots', m.month);
 }
 
+// Fetch metadata and initialize controls
 async function loadMetadata() {
   try {
     let response;
@@ -760,31 +950,37 @@ async function loadMetadata() {
     }
     if (!response.ok) throw new Error('Metadata not found');
 
-    compilationMetadata = await response.json();
+    compilationMetadata = normalizeMetadata(await response.json());
 
-    // Cache-bust video URL using metadata generation timestamp
-    const version = compilationMetadata.generated_at
+    // Cache-bust video URLs using metadata generation timestamp
+    videoVersion = compilationMetadata.generated_at
       ? '?v=' + encodeURIComponent(compilationMetadata.generated_at)
       : '';
-    videoSource.src = config.videoUrl + version;
-    console.log('Video URL:', videoSource.src);
-    video.load();
 
-    // Extract per-clip GPS locations for the globe
-    clipLocations = (compilationMetadata.clips || []).filter(c => c.lat != null && c.lng != null);
     initGlobe();
 
-    if (compilationMetadata.months && compilationMetadata.months.length > 0) {
+    const years = compilationMetadata.years;
+    if (compilationMetadata.months.length > 0) {
       populateMonthSelects(compilationMetadata.months);
+      loadYear(years[years.length - 1].year);
       mountMonthComments();
 
       // Update stats
       const totalDuration = formatDuration(compilationMetadata.total_duration || 0);
       const clipCount = compilationMetadata.clip_count || 0;
       const monthCount = compilationMetadata.months.length;
-      statsDiv.textContent = `${clipCount} clips across ${monthCount} month${monthCount !== 1 ? 's' : ''} • Total: ${totalDuration}`;
+      const parts = [
+        `${clipCount} clips`,
+        `${monthCount} month${monthCount !== 1 ? 's' : ''}`,
+      ];
+      if (years.length > 1) parts.push(`${years.length} years`);
+      parts.push(`${totalDuration} total`);
+      statsDiv.textContent = parts.join(' · ');
+
+      if (onThisDayBtn) onThisDayBtn.hidden = !findOnThisDay();
     } else {
       statsDiv.textContent = 'No month data available';
+      loadYear(years[years.length - 1].year);
     }
 
     monthSelector.classList.remove('loading');
@@ -792,8 +988,8 @@ async function loadMetadata() {
     console.error('Failed to load metadata:', err);
     statsDiv.innerHTML = '<span class="error">Could not load month data</span>';
     monthSelector.classList.remove('loading');
-    // Load video without cache-busting as fallback
-    videoSource.src = config.videoUrl;
+    // Without metadata there are no years to pick from; try the old single video
+    videoSource.src = config.videoBase + 'compilation.mp4';
     video.load();
   }
 }
@@ -801,9 +997,8 @@ async function loadMetadata() {
 // Auto-pause at end of selected range + update globe
 video.addEventListener('timeupdate', () => {
   if (hasPausedAtEnd || !compilationMetadata) return;
-  const endIdx = parseInt(monthEndSelect.value);
-  const endMonth = compilationMetadata.months[endIdx];
-  if (endMonth && video.currentTime >= endMonth.end) {
+  const endMonth = compilationMetadata.months[parseInt(monthEndSelect.value)];
+  if (endMonth && endMonth.year === currentYear && video.currentTime >= endMonth.end) {
     video.pause();
     video.currentTime = endMonth.end;
     hasPausedAtEnd = true;
@@ -818,7 +1013,7 @@ video.addEventListener('timeupdate', () => {
       setGlobeLocation(clip.lat, clip.lng);
     }
   } else {
-    const month = compilationMetadata.months.findLast(m => video.currentTime >= m.start);
+    const month = compilationMetadata.months.findLast(m => m.year === currentYear && video.currentTime >= m.start);
     if (month && month.location && month.location.lat != null) {
       const key = month.month;
       if (key !== globeLastMonthKey) {
@@ -829,11 +1024,29 @@ video.addEventListener('timeupdate', () => {
   }
 });
 
+// A range that runs past the end of this year carries on into the next one
+video.addEventListener('ended', () => {
+  if (hasPausedAtEnd || !compilationMetadata) return;
+  const endMonth = compilationMetadata.months[parseInt(monthEndSelect.value)];
+  const years = compilationMetadata.years;
+  const idx = years.findIndex(y => y.year === currentYear);
+  if (endMonth && endMonth.year > currentYear && idx >= 0 && years[idx + 1]) {
+    loadYear(years[idx + 1].year, { seekTo: 0, play: true });
+  }
+});
+
 // Event listeners
 jumpBtn.addEventListener('click', () => {
   spawnParticles(jumpBtn);
   jumpToSelection();
 });
+
+if (onThisDayBtn) {
+  onThisDayBtn.addEventListener('click', () => {
+    spawnParticles(onThisDayBtn);
+    jumpToOnThisDay();
+  });
+}
 
 // Validate month range (start <= end)
 monthStartSelect.addEventListener('change', () => {
@@ -860,30 +1073,34 @@ monthEndSelect.addEventListener('change', () => {
   mountMonthComments();
 });
 
-// Video error handling - try fallback URL
+// Video error handling - try the local copy, then without the cache-bust param
 let triedFallback = false;
 video.addEventListener('error', function(e) {
+  // Nothing to recover until a video has been asked for
+  if (!videoSource.getAttribute('src')) return;
   console.error('Video error:', e);
-  if (!triedFallback && config.videoUrl !== config.fallbackVideoUrl) {
-    console.log('Primary video failed, trying fallback:', config.fallbackVideoUrl);
+  const info = currentYear && yearInfo(currentYear);
+  const file = info ? info.video : 'compilation.mp4';
+  if (!triedFallback) {
     triedFallback = true;
-    videoSource.src = config.fallbackVideoUrl;
-    video.load();
-  } else if (!triedFallback) {
-    // Same URL for primary and fallback (local dev) - try without cache-bust param
-    console.log('Retrying without cache-bust param:', config.fallbackVideoUrl);
-    triedFallback = true;
-    videoSource.src = config.fallbackVideoUrl;
+    videoSource.src = config.fallbackVideoBase + file;
+    console.log('Primary video failed, trying fallback:', videoSource.src);
     video.load();
   } else {
     const container = document.querySelector('.video-container');
     container.innerHTML = '<div class="error-message">The compilation video is being generated. Please check back soon!</div>';
   }
-});
+}, true); // capture: errors fire on the <source>, not the <video>
 
-// Build timeline when video duration becomes available
+// Apply any queued seek, and size the timeline, once the video is ready
 video.addEventListener('loadedmetadata', function() {
   console.log('Video duration:', Math.floor(video.duration), 'seconds');
+  if (pendingSeek) {
+    const { time, play } = pendingSeek;
+    pendingSeek = null;
+    video.currentTime = time;
+    if (play) video.play().catch(e => console.log('Play failed:', e));
+  }
   buildTimeline();
 });
 
@@ -892,7 +1109,7 @@ video.addEventListener('ended', () => { videoLastPausedAt = Date.now(); });
 video.addEventListener('play',  () => { videoLastPausedAt = Infinity; });
 
 // Watch time for the Records tab. Only small forward steps count, so seeking
-// around the timeline doesn't rack up time.
+// around the timeline (or swapping years) doesn't rack up time.
 let watchLastTime = null;
 video.addEventListener('timeupdate', () => {
   const t = video.currentTime;
@@ -901,6 +1118,7 @@ video.addEventListener('timeupdate', () => {
   if (!video.paused && step > 0 && step < 1.5 && window.Awards) Awards.tally('snapshot_watch_ms', step * 1000);
 });
 video.addEventListener('seeking', () => { watchLastTime = null; });
+video.addEventListener('loadstart', () => { watchLastTime = null; });
 
 // Rebuild on resize (segments use percentages, but just in case)
 window.addEventListener('resize', buildTimeline);

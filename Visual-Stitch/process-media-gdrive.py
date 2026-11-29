@@ -2,7 +2,8 @@
 """
 Media Processing Script for Visual Stitch with Google Drive API
 Fetches media from a Google Drive folder, processes images and videos,
-and stitches them into one compilation video.
+and stitches them into one compilation video per calendar year
+(compilation-YYYY.mp4), with metadata the snapshots page reads.
 
 Migration from Google Photos API (deprecated March 2025) to Google Drive API.
 """
@@ -933,6 +934,15 @@ def download_from_gcs(bucket_name: str, gcs_path: str, local_path: Path) -> bool
         return False
 
 
+def gcs_blob_exists(bucket_name: str, gcs_path: str) -> bool:
+    """True if gs://bucket/path exists. Errors count as missing, so the caller uploads."""
+    try:
+        return storage.Client().bucket(bucket_name).blob(gcs_path).exists()
+    except Exception as e:
+        print(f"  Could not check gs://{bucket_name}/{gcs_path}: {e}")
+        return False
+
+
 def get_month_manifest(bucket_name: str, month_str: str) -> Optional[dict]:
     """Download and parse manifest for a month from GCS. Returns None if not found."""
     try:
@@ -971,6 +981,7 @@ def build_month_video(service, month_name: str, month_folder_id: str,
     source_is_video = []
     filenames = []
     clip_gps = []  # (lat, lng) per processed clip
+    clip_dates = []  # YYYY-MM-DD per processed clip, for the page's "On this day"
 
     for idx, (media_path, duration, creation_time, file_id, filename, lat, lng) in enumerate(media_files):
         ext = media_path.suffix.lower()
@@ -987,6 +998,7 @@ def build_month_video(service, month_name: str, month_folder_id: str,
             processed_clips.append(output_clip)
             filenames.append(filename)
             clip_gps.append((lat, lng))
+            clip_dates.append(creation_time.strftime('%Y-%m-%d') if creation_time else None)
         except subprocess.CalledProcessError as e:
             print(f"  ERROR processing {media_path.name}: {e}")
             continue
@@ -1004,10 +1016,11 @@ def build_month_video(service, month_name: str, month_folder_id: str,
     actual_durations = [get_video_duration(p) for p in processed_clips]
     clips_data = []
     cumulative = 0.0
-    for i, (filename, (lat, lng)) in enumerate(zip(filenames, clip_gps)):
+    for i, (filename, (lat, lng), date) in enumerate(zip(filenames, clip_gps, clip_dates)):
         clips_data.append({
             'filename': filename,
             'relative_start': cumulative,
+            'date': date,
             'lat': lat,
             'lng': lng
         })
@@ -1073,40 +1086,68 @@ def concat_month_videos(month_video_paths: List[Path], output_path: Path):
         raise subprocess.CalledProcessError(result.returncode, cmd)
 
 
-def generate_metadata_from_months(month_manifests: List[dict]) -> dict:
-    """Generate compilation metadata from per-month manifest data."""
+def clip_date(clip: dict) -> Optional[str]:
+    """A clip's YYYY-MM-DD: from the manifest, or parsed from the filename for
+    manifests built before dates were recorded."""
+    if clip.get('date'):
+        return clip['date']
+    dt = parse_datetime_from_filename(clip.get('filename', ''))
+    return dt.strftime('%Y-%m-%d') if dt else None
+
+
+def generate_metadata_from_months(month_manifests: List[dict], video_prefix: str = 'compilation') -> dict:
+    """
+    Generate compilation metadata from per-month manifest data.
+    There is one video per calendar year, so month and clip times are relative
+    to the start of their year's video, not the whole archive.
+    """
+    years_data = []
     months_data = []
     all_clips = []
-    cumulative_time = 0.0
+    total_duration = 0.0
     total_clips = 0
 
-    for manifest in month_manifests:
-        month_start = cumulative_time
+    for manifest in sorted(month_manifests, key=lambda m: m['month']):
+        year = manifest['month'][:4]
+        if not years_data or years_data[-1]['year'] != year:
+            years_data.append({
+                'year': year,
+                'video': f"{video_prefix}-{year}.mp4",
+                'duration': 0.0,
+                'clip_count': 0
+            })
+        year_entry = years_data[-1]
+        month_start = year_entry['duration']
         month_duration = manifest['duration']
 
         months_data.append({
             'month': manifest['month'],
+            'year': year,
             'start': month_start,
             'end': month_start + month_duration,
             'clip_count': manifest['clip_count']
         })
 
-        # Compile per-clip GPS locations with absolute timestamps
+        # Every clip, with its date; lat/lng are null when the clip had no GPS
         for clip in manifest.get('clips', []):
-            if clip.get('lat') is not None and clip.get('lng') is not None:
-                all_clips.append({
-                    't': round(month_start + clip['relative_start'], 3),
-                    'lat': clip['lat'],
-                    'lng': clip['lng']
-                })
+            all_clips.append({
+                'year': year,
+                't': round(month_start + clip['relative_start'], 3),
+                'date': clip_date(clip),
+                'lat': clip.get('lat'),
+                'lng': clip.get('lng')
+            })
 
-        cumulative_time += month_duration
+        year_entry['duration'] += month_duration
+        year_entry['clip_count'] += manifest['clip_count']
+        total_duration += month_duration
         total_clips += manifest['clip_count']
 
     return {
+        'years': years_data,
         'months': months_data,
         'clips': all_clips,
-        'total_duration': cumulative_time,
+        'total_duration': total_duration,
         'clip_count': total_clips,
         'generated_at': datetime.now().isoformat()
     }
@@ -1382,11 +1423,15 @@ def main():
         print("\nNo YYYY-MM subfolders found. Please organize media into month folders (e.g., 2025-10/)")
         return 1
 
-    # Apply month range filter
-    month_subfolders = filter_folders_by_range(month_subfolders, args.start_month, args.end_month)
-    if not month_subfolders:
+    # The month range limits which months may be rebuilt. With a bucket, months
+    # outside it still come from the GCS cache, so every year video and the
+    # metadata stay complete. Without one there's no cache, so they're dropped.
+    in_range = {f['name'] for f in filter_folders_by_range(month_subfolders, args.start_month, args.end_month)}
+    if not in_range:
         print("\n[ERROR] No folders match the specified month range!")
         return 1
+    if not bucket_name:
+        month_subfolders = [f for f in month_subfolders if f['name'] in in_range]
 
     print(f"\nFound {len(month_subfolders)} month folder(s):")
     for mf in month_subfolders:
@@ -1398,6 +1443,7 @@ def main():
 
     # Process each month incrementally
     month_results = []  # (month_name, video_path, manifest)
+    rebuilt_months = set()
     rebuilt_count = 0
     skipped_count = 0
 
@@ -1410,7 +1456,17 @@ def main():
         service = build_service()
 
         # Check if rebuild is needed
-        needs_rebuild = args.force_rebuild
+        needs_rebuild = args.force_rebuild and month_name in in_range
+        if not needs_rebuild and bucket_name and month_name not in in_range:
+            # Outside the requested range: use the cache as-is, without checking Drive
+            manifest = get_month_manifest(bucket_name, month_name)
+            if manifest and 'clips' in manifest and download_from_gcs(bucket_name, f"months/{month_name}.mp4", month_video_path):
+                print(f"\n--- {month_name}: outside range, using cache ({manifest['clip_count']} clips) ---")
+                month_results.append((month_name, month_video_path, manifest))
+                skipped_count += 1
+                continue
+            print(f"\n--- {month_name}: outside range but not cached, building anyway ---")
+            needs_rebuild = True
         if not needs_rebuild and bucket_name:
             # Get file list from Drive for comparison
             drive_items = get_media_from_folder(service, month_folder['id'], limit=args.limit)
@@ -1443,6 +1499,7 @@ def main():
 
         if manifest:
             month_results.append((month_name, month_video_path, manifest))
+            rebuilt_months.add(month_name)
             rebuilt_count += 1
 
             # Upload month video + manifest to GCS
@@ -1466,22 +1523,27 @@ def main():
     print(f"Month summary: {rebuilt_count} rebuilt, {skipped_count} unchanged")
     print(f"{'=' * 60}")
 
-    # Concatenate all month videos into final compilation
-    month_video_paths = [mr[1] for mr in month_results]
-    concat_month_videos(month_video_paths, OUTPUT_VIDEO)
+    # One video per calendar year, so the page only streams the year being watched
+    video_prefix = args.gcs_path[:-4] if args.gcs_path.endswith('.mp4') else args.gcs_path
+    year_videos = {}  # year -> (local path, whether any of its months was rebuilt)
+    for year in sorted({mr[0][:4] for mr in month_results}):
+        year_months = [mr for mr in month_results if mr[0][:4] == year]
+        year_path = OUTPUT_DIR / f"{video_prefix}-{year}.mp4"
+        concat_month_videos([mr[1] for mr in year_months], year_path)
+        year_videos[year] = (year_path, any(mr[0] in rebuilt_months for mr in year_months))
 
     # Generate compilation metadata from month manifests
     month_manifests = [mr[2] for mr in month_results]
-    metadata = generate_metadata_from_months(month_manifests)
+    metadata = generate_metadata_from_months(month_manifests, video_prefix)
     metadata_path = OUTPUT_DIR / "compilation-metadata.json"
     with open(metadata_path, 'w') as f:
         json.dump(metadata, f, indent=2)
-    print(f"\nMetadata: {metadata['clip_count']} clips across {len(metadata['months'])} months")
+    print(f"\nMetadata: {metadata['clip_count']} clips across {len(metadata['months'])} months, {len(metadata['years'])} years")
 
     print(f"\n{'=' * 60}")
-    print(f"SUCCESS! Compilation: {OUTPUT_VIDEO}")
-    print(f"  Months: {len(month_results)}")
-    print(f"  Total clips: {metadata['clip_count']}")
+    print(f"SUCCESS! Year compilations in {OUTPUT_DIR}:")
+    for y in metadata['years']:
+        print(f"  {y['video']}: {y['clip_count']} clips, {y['duration']:.0f}s")
     print(f"{'=' * 60}")
 
     # Upload to GCS
@@ -1493,10 +1555,14 @@ def main():
 
         configure_bucket_cors(bucket_name)
         try:
-            upload_to_gcs(OUTPUT_VIDEO, bucket_name, args.gcs_path)
-            metadata_gcs_path = args.gcs_path.replace('.mp4', '-metadata.json')
-            upload_to_gcs(metadata_path, bucket_name, metadata_gcs_path)
-            print(f"\n[OK] Compilation + metadata uploaded to GCS")
+            # Past years rarely change, so skip re-uploading a year with no rebuilt months
+            for year, (year_path, changed) in year_videos.items():
+                if changed or args.force_rebuild or not gcs_blob_exists(bucket_name, year_path.name):
+                    upload_to_gcs(year_path, bucket_name, year_path.name)
+                else:
+                    print(f"  {year_path.name}: unchanged, not re-uploading")
+            upload_to_gcs(metadata_path, bucket_name, f"{video_prefix}-metadata.json")
+            print(f"\n[OK] Year compilations + metadata uploaded to GCS")
         except Exception as e:
             print(f"\n[ERROR] Upload failed: {e}")
             return 1

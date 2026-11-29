@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/media/favicon/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/media/favicon/favicon-16x16.png">
   <link rel="manifest" href="/media/favicon/site.webmanifest">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=20261128">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
@@ -40,9 +40,10 @@
 
   <div class="container">
     <div class="video-container">
+      <div class="year-chips" id="year-chips" hidden></div>
       <video id="compilation-video" controls preload="auto">
         <!-- Source set dynamically based on environment -->
-        <source id="video-source" src="" type="video/mp4">
+        <source id="video-source" type="video/mp4">
         Your browser doesn't support the video tag. Please try a different browser.
       </video>
       <div class="timeline-bar" id="timeline-bar"></div>
@@ -68,8 +69,10 @@
           </select>
         </div>
         <button class="jump-btn" id="jump-btn" disabled>Away we go!</button>
+        <button class="on-this-day-btn" id="on-this-day-btn" hidden>On this day ✨</button>
       </div>
       <div class="compilation-stats" id="compilation-stats">Loading compilation info...</div>
+      <div class="on-this-day-note" id="on-this-day-note" hidden></div>
       <div class="snapshot-comments" id="snapshot-comments"></div>
     </div>
 
@@ -95,6 +98,6 @@
 
   <script src="https://unpkg.com/d3@7/dist/d3.min.js"></script>
   <script src="https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"></script>
-  <script src="./snapshots.js"></script>
+  <script src="./snapshots.js?v=20261128"></script>
 </body>
 </html>
