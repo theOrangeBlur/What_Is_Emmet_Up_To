@@ -20,6 +20,14 @@
   --cool: #6f9ff0;
   --good: #6aaf63;
   --bad: #e05555;
+  /* The two piece colors. ui/colors.ts overrides these on <body> for the custom-colors
+     reward, so every red/blue shade on the page must come from here. */
+  --red: #e0463b;
+  --blue: #2f6fdc;
+  --red-text: #f0675d;
+  --blue-text: #6f9ff0;
+  --red-tint: #5c2723;
+  --blue-tint: #1f3358;
   color-scheme: dark;
 }
 html,
@@ -275,20 +283,20 @@ body {
   display: inline-block;
 }
 .dot.red {
-  background: #e0463b;
+  background: var(--red);
 }
 .dot.blue {
-  background: #2f6fdc;
+  background: var(--blue);
 }
 .dot.any {
   background: #8a909c;
 }
 .t-red {
-  color: #f0675d;
+  color: var(--red-text);
   font-weight: 700;
 }
 .t-blue {
-  color: var(--cool);
+  color: var(--blue-text);
   font-weight: 700;
 }
 .timer {
@@ -313,6 +321,9 @@ body {
   --border: #7a7670;
   --tube: #343434;
   --any: #9aa0aa;
+  /* board.css pins red and blue on #board; take the page's, which custom colors override. */
+  --red: inherit;
+  --blue: inherit;
   --hl: rgba(245, 185, 66, 0.14);
   --bad: #e05555;
 }
@@ -320,16 +331,16 @@ body {
   fill: var(--bg);
 }
 .board-wrap .tube.tint-red {
-  stroke: #5c2723;
+  stroke: var(--red-tint);
 }
 .board-wrap .tube-bulb.tint-red {
-  fill: #5c2723;
+  fill: var(--red-tint);
 }
 .board-wrap .tube.tint-blue {
-  stroke: #1f3358;
+  stroke: var(--blue-tint);
 }
 .board-wrap .tube-bulb.tint-blue {
-  fill: #1f3358;
+  fill: var(--blue-tint);
 }
 .board-wrap .hint-filled {
   stroke: #a78bfa;
@@ -500,10 +511,10 @@ body {
   color: var(--text);
 }
 .rules b.t-red {
-  color: #f0675d;
+  color: var(--red-text);
 }
 .rules b.t-blue {
-  color: var(--cool);
+  color: var(--blue-text);
 }
 .rules ul {
   padding-left: 18px;
@@ -722,7 +733,7 @@ body {
   border: 1px solid transparent;
   background:
     linear-gradient(var(--bg), var(--bg)) padding-box,
-    linear-gradient(90deg, #e0463b, #f5b942, #2f6fdc, #e0463b) border-box;
+    linear-gradient(90deg, var(--red), #f5b942, var(--blue), var(--red)) border-box;
   background-size: 100% 100%, 300% 100%;
   animation: beta-border 4s linear infinite;
   text-decoration: none;
@@ -744,7 +755,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.06em;
   line-height: 1.5;
-  background: linear-gradient(90deg, #f0675d, #f5b942, #6f9ff0, #f0675d);
+  background: linear-gradient(90deg, var(--red-text), #f5b942, var(--blue-text), var(--red-text));
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -822,10 +833,10 @@ body {
   color: var(--text);
 }
 .tut-text b.t-red {
-  color: var(--accent-light);
+  color: var(--red-text);
 }
 .tut-text b.t-blue {
-  color: var(--cool);
+  color: var(--blue-text);
 }
 .tut-text b.t-white {
   color: #fff;
@@ -1089,4 +1100,156 @@ body {
     letter-spacing: 0.08em;
     font-size: 8px;
   }
+}
+
+/* custom-colors reward (ui/colors.ts) */
+.colors-btn {
+  margin: 0 0 18px; /* same spot as the .beta tag it replaces */
+}
+.beta[hidden] {
+  display: none;
+}
+.colors-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+.colors-box {
+  width: 300px;
+  max-width: calc(100% - 32px);
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.colors-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text2);
+}
+/* hot and cold, side by side; the one being edited gets a box */
+.colors-pair {
+  display: flex;
+  gap: 8px;
+}
+.colors-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid var(--line2);
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.colors-row:hover {
+  border-color: var(--text2);
+}
+.colors-row.selected {
+  border-color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 1px var(--text);
+}
+.colors-swatch {
+  flex: none;
+  width: 28px;
+  height: 22px;
+  border: 1px solid var(--line2);
+}
+/* inline color editor (colorEditor() in ui/colors.ts) */
+.cp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+}
+.cp-sv {
+  position: relative;
+  height: 140px;
+  border-radius: 2px;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+.cp-knob {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.cp-hue {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  border-radius: 6px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: pointer;
+}
+.cp-hue::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.cp-hue::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+}
+.cp-hex {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line2);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  text-transform: lowercase;
+}
+.colors-name {
+  flex: 1;
+  font-size: 13px;
+  text-align: left;
+}
+.colors-warn {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 11px;
+  color: var(--bad);
+}
+.colors-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.colors-actions .start-btn {
+  padding: 10px 0;
+}
+.colors-actions .start-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }

@@ -228,7 +228,9 @@ insert into public.unlocks (key, kind, title, description, icon, sort, stat_key,
   ('perk:name_fonts', 'perk', 'Name in lights', 'Pick the typeface your name is set in on your profile.', '🔤', 30,
    'games_played', 10, 'Play ten games'),
   ('perk:pixel_icon', 'perk', 'Pixel pusher', 'Draw your own 8-bit icon on your profile.', '👾', 40,
-   'public_fields', 3, 'Make three profile fields public')
+   'public_fields', 3, 'Make three profile fields public'),
+  ('skin:thermo_colors', 'skin', 'Paint Job', 'Play Absolute in any two colors you like.', '🎨', 50,
+   null, null, 'Solve every hand-made Absolute puzzle')
 on conflict (key) do update set
   kind = excluded.kind, title = excluded.title, description = excluded.description, icon = excluded.icon,
   sort = excluded.sort, stat_key = excluded.stat_key, stat_target = excluded.stat_target,
@@ -241,10 +243,20 @@ on conflict (key) do update set
 update public.unlocks set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAXklEQVR4nGNgoDZYcef7fxjGJ4ZTMzKAaUIXI9oAbIBkV5CkGZufifY/CGjrWvwH4Rf77cEYF5+gRkIGgNgomkGAVAPghsAEyTEA7h1yDcAIB7LCgCqxgM0gfPzBBQB+8GSN644+RwAAAABJRU5ErkJggg==' where key = 'title:hexpert'; -- bee
 update public.unlocks set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAxklEQVR42q2TMQqDMBSGP8VjiDmFILg7dKmbi2fQ3SN00zM46NYuHdwFoafQradIp0jVaGvtD+ElJPnfl7wE/iH5vMgqs+Uv0QCoMlt6D2d34s4dMBRBH18BEE07LugDf9NAlCETAtG0k03zsY7ABIjS5COuaNqxKUVpsiSYS0egyDp3wFJO6g7mR9D13wksgDov8HA28XXGdV4sCXTqA3+V4PA7GKvQuQOiDHdFbfVO51iuZdTNmUf/0WED4xt0ne630gB4Ac4Ok6SzOu0JAAAAAElFTkSuQmCC' where key = 'perk:name_fonts'; -- marquee
 update public.unlocks set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAn0lEQVR42mNgoDb4/7LrPzlyKGBr84P/xIgxMDAwsJBiCDbARIrGLPsFGHKMuDR71cijKNzW8hCiZs8BhmkHExgxXIBNs46eJYOOniWKmLeLA4pLmCiNNawGwJx75dJxhiuXjqOIER0LuDQQdEHZqgicirHJYbigK2wFTkO6wlYQ5wVsColPSHsOMHjXKjDi4+M0ADmRIGtC5yMnJIoBAMClTMc+6LUMAAAAAElFTkSuQmCC' where key = 'perk:pixel_icon'; -- alien
+update public.unlocks set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA0UlEQVR42mNgoBAwYhN8sd/+PzZxCceDjHgNwKURGRzYfZchou0JXB8LuuYfbb8ZGBgYGDiqWFE0ln9dyMDAwMDQ6RrPsIKB4T/MECZibUYGDq7KDCuqZP7DvUCqAcjegXtBXMubgYGBgeHlta1YAwyXJUyk2tr0QYWh6YMKpgEvr22F245uIz4vMpIShdjCAKsXzh5ZyHD2yEKi0gMLcip7sd/+PzaNHA8hDv0h/5/hwO67DAwMDPDExIKeVF/sjyfoFeSUiDUvwBIJIc2DAwAAHbhceN5ew60AAAAASUVORK5CYII=' where key = 'skin:thermo_colors'; -- palette
 -- END pixel-art reward icons
 
 insert into public.award_unlocks (award_key, unlock_key) values
   ('hex_all', 'title:hexpert')
+on conflict do nothing;
+
+-- Only map awards that exist, so this still runs before awards.sql is re-run.
+insert into public.award_unlocks (award_key, unlock_key)
+select v.award_key, v.unlock_key
+from (values
+  ('thermo_handmade_all', 'skin:thermo_colors')
+) as v(award_key, unlock_key)
+where exists (select 1 from public.awards a where a.key = v.award_key)
 on conflict do nothing;
 
 -- ── Backfill ──────────────────────────────────────────────────────────────

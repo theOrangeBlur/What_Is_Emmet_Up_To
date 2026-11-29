@@ -138,7 +138,8 @@ insert into public.awards (key, title, description, hint, icon, hidden, target, 
   ('wordle_free10',    'Wordsmith',          'Solve ten words in a single freeplay session.',                               null, '✒️', false, null, 100),
   ('thermo_daily',     'Taking Temperature', 'Solve a daily Absolute 25.',                                                        null, '🌡️', false, null, 110),
   ('thermo_nohint',    'Cold Reading',       'Solve a daily Absolute 25 without a hint.',                                   null, '🧊',  false, null, 115),
-  ('thermo_free10',    'Heat Wave',          'Solve ten free play Absolute puzzles.',                                       null, '🔥',  false, 10,   120)
+  ('thermo_free10',    'Heat Wave',          'Solve ten free play Absolute puzzles.',                                       null, '🔥',  false, 10,   120),
+  ('thermo_handmade_all', 'Handcrafted',     'Solve every hand-made Absolute puzzle.',                                      null, '🏅',  false, null, 121)
 on conflict (key) do update set
   title = excluded.title, description = excluded.description, hint = excluded.hint,
   icon = excluded.icon, hidden = excluded.hidden, target = excluded.target, sort = excluded.sort;
@@ -163,4 +164,5 @@ update public.awards set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA
 update public.awards set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAT0lEQVR4nGNgwAGOnr7yHxnjUodTMzogyRCYATA+ugH17VPwG0bIAPq54IGrFRiT7QJcBoy6gETNJBmCrvnDAgfSDMFlO0WuIDscsGFsagGBSU7fbYRflAAAAABJRU5ErkJggg==' where key = 'thermo_daily'; -- thermometer
 update public.awards set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAXUlEQVR4nGNgoAVYcef7f0IYr2Z8ACQfv+UBdgOI1YzVAGKcDdOM0wBkm/BpxmsAMbaT5QWyDEB2EckGoIcHsmb9/PnkuwCrZmLDAKdmYgzAqxkEQArwYbyaBxQAAE1V06o8+5KQAAAAAElFTkSuQmCC' where key = 'thermo_nohint'; -- ice
 update public.awards set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAcklEQVR4nGNgwAMeuFr9xyePF4A0U2zAhwUO5BkCsx2bAQQNRNYMMwBZE16voWvGZghOA3BpRjcErwHIGv6/7MJrEF7bQZphmGgDsGnG5wrCBsAAFoNIMwCLIXjDgJABREUjiiHEaCY2IRGdL9ATDT6NADOdkdxcneqZAAAAAElFTkSuQmCC' where key = 'thermo_free10'; -- flame
+update public.awards set icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAqUlEQVR42mNgoBb4/7LrPzn6mJA1k2MII7ILGMXLGI+evkLQkF17DjA0VuYwohjAwMDAcPT0lf9WJto4NR47cxVuAAMDA0NjZQ4jCy5FxAIWdKcRC9YsW8KA4QUGBgYGbV0LeBhMtfjE8EL0E0PzZhkMA65ePsGI4QJkCQYGBgYGC63/GGLYopESwERpomMiVzOMJtkARvEyRmSaLC/ANBM04IXoJwaaAwAZpEM2e5p2ygAAAABJRU5ErkJggg==' where key = 'thermo_handmade_all'; -- hammer
 -- END pixel-art award icons

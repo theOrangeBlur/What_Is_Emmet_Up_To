@@ -10,6 +10,7 @@ import type { GenParams, Puzzle, ThermoState } from './core/types';
 import { Game, type Tool } from './ui/game';
 import { GenClient } from './ui/gen-client';
 import { HANDMADE, HANDMADE_INTRO, handmadeTools } from './core/handmade';
+import { initColors, openPicker, ownsColors, setColorText } from './ui/colors';
 import {
   claimDeviceScores,
   fetchDaily,
@@ -74,11 +75,16 @@ const dailyKey = (k: number) => `thermo_daily_${k}`;
 
 // ---- small UI helpers --------------------------------------------------------
 
+/** The last message's text as written (before any color renaming), so it can be added to. */
+let lastMessage = '';
 function message(text: string, kind: 'info' | 'good' | 'bad' = 'info') {
   const m = $('#message');
-  m.textContent = text;
+  lastMessage = text;
+  setColorText(m, text); // with custom colors, "red"/"blue" read "color 1"/"color 2"
   m.className = `message ${kind}`;
 }
+// Custom colors switched on or off: redraw the message in the new words.
+document.addEventListener('thermo:colors', () => setColorText($('#message'), lastMessage));
 
 /** The game is named for its cell count: the 5x5 daily is Absolute 25, a 10x10 is Absolute 100. */
 const gameName = (size: number) => `Absolute ${size * size}`;
@@ -483,6 +489,16 @@ const hmSolved = (i: number, p = handmadeProgress()) => p.solved.includes(HANDMA
 const hmOpen = (i: number, p = handmadeProgress()) => i === 0 || hmSolved(i - 1, p);
 
 const introDone = (p = handmadeProgress()) => HANDMADE.slice(0, HANDMADE_INTRO).every((_, i) => hmSolved(i, p));
+const allHandmadeSolved = (p = handmadeProgress()) => HANDMADE.every((_, i) => hmSolved(i, p));
+
+/**
+ * Every hand-made puzzle solved earns the Handcrafted award, which carries the custom-colors
+ * reward (skin:thermo_colors, see ui/colors.ts). Awards.unlock skips repeats and holds it for
+ * a signed-out player until they sign in.
+ */
+function checkHandmadeAward(p = handmadeProgress()) {
+  if (allHandmadeSolved(p)) window.Awards?.unlock('thermo_handmade_all');
+}
 
 /** Set once a signed-in player's account turns out to have a daily solve (any device). */
 let accountHasDaily = false;
@@ -569,6 +585,7 @@ function finishHandmade(i: number, g: Game) {
   const wasIntroDone = introDone(p);
   if (!replay) p.solved.push(seed);
   save(HANDMADE_PROGRESS, p);
+  checkHandmadeAward(p);
   // Finishing the introduction reveals the advanced levels, with a little show.
   renderHandmadeList(i, !wasIntroDone && introDone(p));
 
@@ -577,6 +594,13 @@ function finishHandmade(i: number, g: Game) {
   box.append(div('recap-solved', last ? `All ${HANDMADE.length} hand-made puzzles solved!` : 'solved!'));
   if (!last) box.append(button('start-btn', 'NEXT', () => openHandmade(i + 1)));
   else box.append(button('pill', 'Free Play', () => setMode('free')));
+  // The colors reward arrives a moment after the award, so offer the picker once it does.
+  if (last) {
+    const pick = button('pill', '🎨 Pick colors', () => openPicker());
+    pick.hidden = !ownsColors();
+    document.addEventListener('thermo:colors', () => (pick.hidden = !ownsColors()));
+    box.append(pick);
+  }
   after(box);
   message('');
 }
@@ -710,7 +734,7 @@ function hint() {
     // Save the count now: a hint doesn't change the board, so it wouldn't be saved otherwise.
     const k = dayKey();
     save(dailyKey(k), { ...load<DailyLocal>(dailyKey(k), {}), hints: game.hints });
-    message(`${$('#message').textContent} (+30s)`, 'info');
+    message(`${lastMessage} (+30s)`, 'info');
   }
 }
 
@@ -777,6 +801,8 @@ const startParams = new URLSearchParams(location.search);
 // ?tutorial is the old tutorial's link; the introduction levels replace it.
 setMode(startParams.has('free') ? 'free' : startParams.has('handmade') || startParams.has('tutorial') ? 'handmade' : 'daily');
 checkAccountDaily();
+checkHandmadeAward(); // for players who finished every hand-made puzzle before the award existed
+initColors($('#btn-colors'));
 
 // A daily solved signed out has no account on it. Once signed in, claim it so the
 // name links to the profile, then redraw the board (times only if today is finished).
