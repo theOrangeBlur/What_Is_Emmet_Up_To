@@ -278,5 +278,9 @@
   "The Muppet Movie|1979": {
     "poster": "https://image.tmdb.org/t/p/w300/8LUjnIW5ph6pHoXDE3Zg4iVi6BV.jpg",
     "director": "James Frawley"
+  },
+  "O Brother, Where Art Thou?|2000": {
+    "poster": "https://image.tmdb.org/t/p/w300/2YztYilviFCYcEtDAnrOstUWGie.jpg",
+    "director": "Joel Coen"
   }
 }
