@@ -6,7 +6,8 @@
 -- earned awards, personal records, and whichever of the bio and question
 -- answers the owner has marked public (profiles.public_fields). Private
 -- fields and emails never leave the database for anyone but the owner. Secret (hidden or buried) awards show up as just an icon so
--- profiles can't be used to spoil them. The bio/avatar/answers columns
+-- profiles can't be used to spoil them, except to the owner, admins and
+-- anyone who has earned that award too. The bio/avatar/answers columns
 -- themselves (and public_fields) are added in profiles.sql.
 
 -- ── Avatars and art ───────────────────────────────────────────────────────
@@ -60,7 +61,9 @@ create policy "sounds: read own" on storage.objects for select to authenticated
 
 -- ── Reading ───────────────────────────────────────────────────────────────
 -- Everything a profile page shows, or null if nobody goes by that name.
--- Visible awards come back in full; secret ones as { icon, secret, unlocked_at }.
+-- Visible awards come back in full; secret ones as { icon, secret, unlocked_at },
+-- except to the owner, admins and anyone who has unlocked that award too, who
+-- get them in full with secret: true.
 -- The owner gets every field plus public_fields, so the edit form can show
 -- the toggles; everyone else gets only the public ones. The favorite colors
 -- (color1-3) are never public answers, but always come back as `theme`, which
@@ -89,10 +92,18 @@ language sql stable security definer set search_path = public as $$
     'is_me',        p.user_id = auth.uid(),
     'awards', coalesce((
       select json_agg(
-        case when a.hidden or a.buried
+        -- A secret award stays an icon unless the viewer is the owner, an
+        -- admin, or has unlocked that same award themselves.
+        case when (a.hidden or a.buried)
+                  and not coalesce(p.user_id = auth.uid(), false)
+                  and not public.is_admin()
+                  and not exists (select 1 from public.user_awards va
+                                  where va.user_id = auth.uid() and va.award_key = a.key
+                                    and va.unlocked_at is not null)
           then json_build_object('icon', a.icon, 'secret', true, 'unlocked_at', ua.unlocked_at)
           else json_build_object('key', a.key, 'title', a.title, 'description', a.description,
-                                 'icon', a.icon, 'unlocked_at', ua.unlocked_at)
+                                 'icon', a.icon, 'unlocked_at', ua.unlocked_at,
+                                 'secret', a.hidden or a.buried)
         end
         order by ua.unlocked_at desc)
       from public.user_awards ua

@@ -325,7 +325,9 @@ function renderAwardRow(a) {
   window.Awards.fillIcon(icon, a.icon);
   row.appendChild(icon);
   const body = el('div', 'award-body');
-  if (a.secret) {
+  // The server sends a secret award's title only to the owner, admins and
+  // anyone who has earned it too (get_public_profile).
+  if (a.secret && !a.title) {
     body.appendChild(el('h3', 'award-title', 'This person has discovered a super-secret award!'));
   } else {
     body.appendChild(el('h3', 'award-title', a.title));
