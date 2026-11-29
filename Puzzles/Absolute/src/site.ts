@@ -647,6 +647,10 @@ function renderHandmadeList(current: number, reveal = false) {
   if (grouped && HANDMADE.length > HANDMADE_INTRO) list.append(group('advanced', 'hm-adv', HANDMADE_INTRO, HANDMADE.length, 500));
   lb.appendChild(list);
   lb.appendChild(div('lb-note', 'solve one to open the next'));
+  // Narrower screens have no left column for #note-col, so the note goes under the list.
+  const note = $('#note-col .hm-logic').cloneNode(true) as HTMLElement;
+  note.classList.add('hm-logic-narrow');
+  lb.appendChild(note);
 }
 
 // ---- mode toggle + free settings ------------------------------------------------

@@ -153,7 +153,8 @@ function swapTextNodes(root: HTMLElement) {
   }
 }
 
-const VARS = ['--red', '--blue', '--red-text', '--blue-text', '--red-tint', '--blue-tint'];
+// --accent is the page's thermometer red (tabs, buttons, the current level), so it follows hot.
+const VARS = ['--red', '--blue', '--red-text', '--blue-text', '--red-tint', '--blue-tint', '--accent', '--accent-light'];
 
 /** Applies a palette to the page, or (null) goes back to red and blue. */
 export function applyColors(c: Colors | null) {
@@ -168,6 +169,8 @@ export function applyColors(c: Colors | null) {
     body.setProperty('--blue-text', b.text);
     body.setProperty('--red-tint', a.tint);
     body.setProperty('--blue-tint', b.tint);
+    body.setProperty('--accent', a.base);
+    body.setProperty('--accent-light', a.text);
   }
   if (active !== !!c) {
     active = !!c;
