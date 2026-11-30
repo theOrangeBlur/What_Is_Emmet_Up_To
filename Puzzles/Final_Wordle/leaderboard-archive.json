@@ -705,5 +705,22 @@
       "time_ms": 27005,
       "guesses": 1
     }
+  ],
+  "20261130": [
+    {
+      "name": "DEREK",
+      "time_ms": 29206,
+      "guesses": 1
+    },
+    {
+      "name": "BIGRED",
+      "time_ms": 33644,
+      "guesses": 1
+    },
+    {
+      "name": "KEVIN",
+      "time_ms": 50084,
+      "guesses": 1
+    }
   ]
 }
