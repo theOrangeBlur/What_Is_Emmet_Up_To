@@ -1,6 +1,9 @@
 // Weekly and monthly standings for the daily puzzles (supabase/leaderboards.sql).
 // Load after auth.js and auth-widget.js. Pages call:
-//   MonthBoard.mount(root, game, drawDay)  today/week/month toggle; drawDay(el) draws the daily board into el
+//   MonthBoard.mount(root, game, drawDay)  day/week/month toggle with ‹ › arrows to step back through
+//                                          past periods; drawDay(el, dayKey, isToday) draws that day's
+//                                          board into el (dayKey is YYYYMMDD; isToday tells it whether
+//                                          to hide times from players who haven't solved yet)
 //   MonthBoard.marks(game)                 { month, week, day }: the user ids of last month's champion,
 //                                          last week's champion and yesterday's winner (each may be null)
 //   MonthBoard.badges(userId, marks)       the gold crown / silver crown / hat to put after that player's name
@@ -39,6 +42,76 @@ window.MonthBoard = (function () {
     const d = new Date(Date.UTC(Math.floor(week / 10000), Math.floor(week / 100) % 100 - 1, week % 100));
     return d.toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toLowerCase();
   }
+
+  // ── Period keys ───────────────────────────────────────────────────────
+  // day: YYYYMMDD, week: its Monday's YYYYMMDD, month: YYYYMM.
+  // Daily scores before Nov 2026 were wiped (supabase/reset-2026-11.sql),
+  // so the arrows stop there.
+  const FIRST_DAY = 20261101;
+
+  function keyToDate(day) {
+    return new Date(Date.UTC(Math.floor(day / 10000), Math.floor(day / 100) % 100 - 1, day % 100));
+  }
+
+  function dateToKey(d) {
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+
+  function addDays(day, n) {
+    const d = keyToDate(day);
+    d.setUTCDate(d.getUTCDate() + n);
+    return dateToKey(d);
+  }
+
+  function weekOf(day) {
+    return addDays(day, -((keyToDate(day).getUTCDay() + 6) % 7));
+  }
+
+  function addMonths(month, n) {
+    const i = Math.floor(month / 100) * 12 + (month % 100) - 1 + n;
+    return Math.floor(i / 12) * 100 + (i % 12) + 1;
+  }
+
+  function today() {
+    return dateToKey(estNow());
+  }
+
+  const PERIODS = {
+    day: {
+      current: () => today(),
+      first: FIRST_DAY,
+      step: (k, n) => addDays(k, n),
+      label(k) {
+        const t = today();
+        if (k === t) return 'today';
+        if (k === addDays(t, -1)) return 'yesterday';
+        const d = keyToDate(k);
+        const opts = { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' };
+        if (Math.floor(k / 10000) !== Math.floor(t / 10000)) opts.year = 'numeric';
+        return d.toLocaleString('en-US', opts).toLowerCase();
+      },
+    },
+    week: {
+      current: () => weekOf(today()),
+      first: weekOf(FIRST_DAY),
+      step: (k, n) => addDays(k, 7 * n),
+      label(k) {
+        const cur = weekOf(today());
+        if (k === cur) return 'this week';
+        if (k === addDays(cur, -7)) return 'last week';
+        return 'week of ' + weekName(k);
+      },
+    },
+    month: {
+      current: () => currentMonth(),
+      first: Math.floor(FIRST_DAY / 100),
+      step: (k, n) => addMonths(k, n),
+      label(k) {
+        const yr = Math.floor(k / 100);
+        return monthName(k) + (yr === Math.floor(currentMonth() / 100) ? '' : ' ' + yr);
+      },
+    },
+  };
 
   function daysLeftInMonth() {
     const now = estNow();
@@ -181,15 +254,18 @@ window.MonthBoard = (function () {
     return b;
   }
 
-  // Shared by the week and month views. period is 'week' or 'month'.
-  async function renderStandings(root, period, game) {
+  // Shared by the week and month views. period is 'week' or 'month'; key is
+  // the week's Monday or the month (see PERIODS). A past period is final, so
+  // it drops the reigning-champion banner and the reset countdown.
+  async function renderStandings(root, period, game, key) {
     root.innerHTML = '<div class="lb-loading">loading standings...</div>';
     const isWeek = period === 'week';
+    const isCurrent = key === PERIODS[period].current();
     const [rows, champ, m, me] = await Promise.all([
       isWeek
-        ? call('get_weekly_standings', { p_game: game, p_week: null })
-        : call('get_monthly_standings', { p_game: game, p_month: null }),
-      isWeek ? weekChampion(game) : champion(game),
+        ? call('get_weekly_standings', { p_game: game, p_week: isCurrent ? null : key })
+        : call('get_monthly_standings', { p_game: game, p_month: isCurrent ? null : key }),
+      isCurrent ? (isWeek ? weekChampion(game) : champion(game)) : null,
       marks(game),
       myUserId(),
     ]);
@@ -201,11 +277,17 @@ window.MonthBoard = (function () {
         ? banner(weekCrown(), `week of ${weekName(champ.week)} champion`, champ, names)
         : banner(crown(), `${monthName(champ.month)} champion`, champ, names));
     }
-    root.appendChild(el('div', 'lb-title', isWeek ? "this week's standings" : `${monthName(currentMonth())} standings`));
-    const left = isWeek ? daysLeftInWeek() : daysLeftInMonth();
-    root.appendChild(el('div', 'mb-sub', `resets in ${left} day${left === 1 ? '' : 's'} · sign in to compete`));
+    const label = PERIODS[period].label(key);
+    root.appendChild(el('div', 'lb-title', isCurrent && isWeek ? "this week's standings" : `${label} standings`));
+    if (isCurrent) {
+      const left = isWeek ? daysLeftInWeek() : daysLeftInMonth();
+      root.appendChild(el('div', 'mb-sub', `resets in ${left} day${left === 1 ? '' : 's'} · sign in to compete`));
+    } else {
+      root.appendChild(el('div', 'mb-sub', 'final standings'));
+    }
     if (!standings.length) {
-      root.appendChild(el('div', 'lb-empty', rows ? `no signed-in scores yet this ${period}` : "couldn't load standings"));
+      const empty = isCurrent ? `no signed-in scores yet this ${period}` : `no signed-in scores that ${period}`;
+      root.appendChild(el('div', 'lb-empty', rows ? empty : "couldn't load standings"));
       return;
     }
     const table = el('table', 'lb-table mb-table');
@@ -246,29 +328,61 @@ window.MonthBoard = (function () {
     }
   }
 
-  // The view ('day' | 'week' | 'month') lives on the root, so a page redrawing
-  // its daily board after a solve stays on whichever tab the visitor picked.
+  // ‹ label › under the toggle. Steps through past periods, back to the first
+  // one with scores and forward no further than the current one.
+  function periodNav(root, view, key) {
+    const p = PERIODS[view];
+    const nav = el('div', 'mb-nav');
+    const go = (n) => {
+      const next = p.step(key, n);
+      root._mbKeys[view] = next >= p.current() ? null : next;
+      mount(root, root.dataset.mbGame, root._mbDrawDay);
+    };
+    const arrow = (text, label, n, disabled) => {
+      const b = el('button', 'mb-nav-btn', text);
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      b.disabled = disabled;
+      b.addEventListener('click', () => go(n));
+      return b;
+    };
+    nav.append(
+      arrow('‹', 'previous ' + view, -1, key <= p.first),
+      el('span', 'mb-nav-label', p.label(key)),
+      arrow('›', 'next ' + view, 1, key >= p.current())
+    );
+    return nav;
+  }
+
+  // The view ('day' | 'week' | 'month') and the period picked in each live on
+  // the root, so a page redrawing its daily board after a solve stays where
+  // the visitor was. A null key means the current period, so a page left open
+  // past midnight rolls over to the new day.
   function mount(root, game, drawDay) {
     if (!root) return Promise.resolve();
     root.dataset.mbGame = game;
     root._mbDrawDay = drawDay;
+    root._mbKeys = root._mbKeys || { day: null, week: null, month: null };
     const view = root.dataset.mbView || 'day';
+    const key = root._mbKeys[view] || PERIODS[view].current();
     root.innerHTML = '';
     const toggle = el('div', 'lb-view-toggle');
-    [['day', 'today'], ['week', 'week'], ['month', 'month']].forEach(([key, label]) => {
-      const b = el('button', 'lb-view-btn' + (view === key ? ' active' : ''), label);
+    [['day', 'day'], ['week', 'week'], ['month', 'month']].forEach(([v, label]) => {
+      const b = el('button', 'lb-view-btn' + (view === v ? ' active' : ''), label);
       b.type = 'button';
       b.addEventListener('click', () => {
-        if ((root.dataset.mbView || 'day') === key) return;
-        root.dataset.mbView = key;
+        if ((root.dataset.mbView || 'day') === v) return;
+        root.dataset.mbView = v;
         mount(root, root.dataset.mbGame, root._mbDrawDay);
       });
       toggle.appendChild(b);
     });
     const body = el('div', 'mb-body');
-    root.append(toggle, body);
+    root.append(toggle, periodNav(root, view, key), body);
     if (isFirstVisitDayOfMonth(game)) root.appendChild(el('div', 'mb-newmonth', 'A new game has begun. Who will take the crown?'));
-    return view === 'day' ? Promise.resolve(drawDay(body)) : renderStandings(body, view, game);
+    return view === 'day'
+      ? Promise.resolve(drawDay(body, key, key === today()))
+      : renderStandings(body, view, game, key);
   }
 
   // ── Fanfare (monthly only) ────────────────────────────────────────────

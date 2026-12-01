@@ -1,5 +1,5 @@
 /* Monthly standings (shared/month-board.js). Builds on each puzzle's own
-   .lb-* table and .arcade-* modal styles; colours fall back for pages that
+   .lb-* table and .arcade-* modal styles; colors fall back for pages that
    don't define the Wordle palette. */
 
 .lb-view-toggle {
@@ -27,6 +27,39 @@
   color: var(--text, #e5e0d8);
   border-bottom-color: var(--green, var(--accent, #538d4e));
 }
+
+/* ‹ yesterday › — steps back through past days, weeks and months. */
+.mb-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: -4px 0 10px;
+}
+.mb-nav-label {
+  min-width: 110px;
+  text-align: center;
+  font-family: 'Space Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text2, #7a7670);
+}
+.mb-nav-btn {
+  background: transparent;
+  border: 1px solid var(--text3, #444);
+  color: var(--text, #e5e0d8);
+  font-family: 'Space Mono', monospace;
+  font-size: 13px;
+  line-height: 1;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.mb-nav-btn:hover:not(:disabled) { border-color: var(--text2, #7a7670); }
+.mb-nav-btn:disabled { opacity: 0.25; cursor: default; }
 
 .mb-sub {
   font-size: 8px;

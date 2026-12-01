@@ -27,7 +27,11 @@ declare global {
     Comments?: { mount(container: HTMLElement, page: string, item: string): void };
     Unlocks?: { has(key: string): Promise<boolean> };
     MonthBoard?: {
-      mount(root: HTMLElement, game: string, drawDay: (el: HTMLElement) => Promise<void> | void): Promise<void>;
+      mount(
+        root: HTMLElement,
+        game: string,
+        drawDay: (el: HTMLElement, dayKey?: number, isToday?: boolean) => Promise<void> | void
+      ): Promise<void>;
       marks(game: string): Promise<NameMarks>;
       badges(userId: string | null, marks: NameMarks): Node;
       announce(game: string): Promise<void>;
@@ -228,8 +232,9 @@ async function profileNames(rows: ScoreRow[]): Promise<Map<string, string>> {
 }
 
 /**
- * Today's board, behind a today/week/month toggle (shared/month-board.js) when that's loaded.
- * Times stay hidden until you've finished, so they can't be chased.
+ * The daily board, behind a day/week/month toggle with arrows for past periods
+ * (shared/month-board.js) when that's loaded. Today's times stay hidden until you've
+ * finished, so they can't be chased; a past day's are always shown.
  */
 export async function renderLeaderboard(root: HTMLElement, showTimes: boolean): Promise<void> {
   if (!configured()) {
@@ -237,20 +242,22 @@ export async function renderLeaderboard(root: HTMLElement, showTimes: boolean): 
     return;
   }
   if (!window.MonthBoard) return drawDailyBoard(root, showTimes);
-  return window.MonthBoard.mount(root, 'thermo', (el) => drawDailyBoard(el, showTimes));
+  return window.MonthBoard.mount(root, 'thermo', (el, key, isToday) =>
+    drawDailyBoard(el, showTimes || isToday === false, key ?? dayKey(), isToday !== false)
+  );
 }
 
-async function drawDailyBoard(root: HTMLElement, showTimes: boolean): Promise<void> {
+async function drawDailyBoard(root: HTMLElement, showTimes: boolean, key = dayKey(), isToday = true): Promise<void> {
   root.innerHTML = '<div class="lb-loading">loading scores...</div>';
   const [scores, marks] = await Promise.all([
-    fetchTodayScores(),
+    fetchTodayScores(key),
     window.MonthBoard ? window.MonthBoard.marks('thermo') : Promise.resolve(null),
   ]);
   const names = await profileNames(scores);
   root.innerHTML = '';
-  root.appendChild(el('div', 'lb-title', "today's scores"));
+  root.appendChild(el('div', 'lb-title', isToday ? "today's scores" : 'scores'));
   if (!scores.length) {
-    root.appendChild(el('div', 'lb-empty', 'no scores yet today'));
+    root.appendChild(el('div', 'lb-empty', isToday ? 'no scores yet today' : 'no scores that day'));
     return;
   }
   const me = getDeviceId();

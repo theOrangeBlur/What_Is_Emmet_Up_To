@@ -308,10 +308,10 @@ async function rejectReservedName(name, inp) {
   return true;
 }
 
-async function fetchTodayScores() {
+async function fetchTodayScores(dayKey = getDayKey()) {
   if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return [];
   try {
-    const date = String(getDayKey());
+    const date = String(dayKey);
     const url = `${window.SUPABASE_URL}/rest/v1/wordle_scores?date=eq.${date}&order=time_ms.asc&limit=20`;
     const res = await fetch(url, {
       headers: {
@@ -504,18 +504,20 @@ async function renderLeaderboard(solved = false) {
   const root = document.getElementById('leaderboard');
   if (!root) return;
   if (!window.MonthBoard) return drawDailyBoard(root, solved);
-  return window.MonthBoard.mount(root, 'wordle', el => drawDailyBoard(el, solved));
+  // A past day's times are always shown: that puzzle can't be chased any more.
+  return window.MonthBoard.mount(root, 'wordle', (el, dayKey, isToday) =>
+    drawDailyBoard(el, solved || isToday === false, dayKey, isToday !== false));
 }
 
-async function drawDailyBoard(lb, solved) {
+async function drawDailyBoard(lb, solved, dayKey = getDayKey(), isToday = true) {
   lb.innerHTML = '<div class="lb-loading">loading scores...</div>';
   const [scores, marks] = await Promise.all([
-    fetchTodayScores(),
+    fetchTodayScores(dayKey),
     window.MonthBoard ? window.MonthBoard.marks('wordle') : null
   ]);
   const usernames = await fetchProfileNames(scores.map(s => s.user_id));
   if (!scores.length) {
-    lb.innerHTML = '<div class="lb-empty">no scores yet today</div>';
+    lb.innerHTML = `<div class="lb-empty">${isToday ? 'no scores yet today' : 'no scores that day'}</div>`;
     return;
   }
   const table = document.createElement('table'); table.className = 'lb-table';
@@ -534,7 +536,7 @@ async function drawDailyBoard(lb, solved) {
     table.appendChild(tr);
   });
   lb.innerHTML = '';
-  const title = document.createElement('div'); title.className = 'lb-title'; title.textContent = "today's scores";
+  const title = document.createElement('div'); title.className = 'lb-title'; title.textContent = isToday ? "today's scores" : 'scores';
   lb.appendChild(title);
   lb.appendChild(table);
 }
