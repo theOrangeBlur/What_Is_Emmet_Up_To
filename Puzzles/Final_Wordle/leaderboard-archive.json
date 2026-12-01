@@ -722,5 +722,27 @@
       "time_ms": 50084,
       "guesses": 1
     }
+  ],
+  "20261201": [
+    {
+      "name": "JIMBO",
+      "time_ms": 9953,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 45430,
+      "guesses": 1
+    },
+    {
+      "name": "BIGRED",
+      "time_ms": 232004,
+      "guesses": 1
+    },
+    {
+      "name": "MOM",
+      "time_ms": 278366,
+      "guesses": 1
+    }
   ]
 }
