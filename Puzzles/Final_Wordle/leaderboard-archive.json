@@ -744,5 +744,22 @@
       "time_ms": 278366,
       "guesses": 1
     }
+  ],
+  "20261202": [
+    {
+      "name": "KEVIN",
+      "time_ms": 125905,
+      "guesses": 1
+    },
+    {
+      "name": "TERRA",
+      "time_ms": 254546,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 292202,
+      "guesses": 1
+    }
   ]
 }
