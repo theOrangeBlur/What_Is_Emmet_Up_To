@@ -768,5 +768,17 @@
       "time_ms": 78263,
       "guesses": 1
     }
+  ],
+  "20261207": [
+    {
+      "name": "JIMBO",
+      "time_ms": 5569,
+      "guesses": 1
+    },
+    {
+      "name": "PUZTAM",
+      "time_ms": 40383,
+      "guesses": 1
+    }
   ]
 }
