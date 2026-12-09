@@ -41,17 +41,16 @@ html:not(.is-lit), html:not(.is-lit) body {
 html:not(.is-lit) .lit { pointer-events: none; }
 html.is-lit .lit { filter: none; }
 
-/* The "T" in the name is a wind-up key that runs the wall light. The real
-   letter keeps the spacing (and is what screen readers read) but is
-   invisible; over it, an SVG draws the T's stem and, as its crossbar, a brass
-   T-handle key on a threaded shaft. JS spins the crossbar about the stem's
-   vertical axis and screws it down into the nut as it winds (and back up as
-   it unwinds). Its
-   coordinates are 1000 units per em, from the top of the letter's box. */
-/* Clicking it over and over shouldn't select the title. */
-.windkey { position: relative; -webkit-user-select: none; user-select: none; }
-.windkey .key-real { color: transparent; }
-.windkey svg {
+/* The "T" in the name is a lamp with a loose bulb. The real letter keeps the
+   spacing (and is what screen readers read) but is invisible; over it, an SVG
+   draws the T's stem as the lamp's stand and the lamp's head, which starts out
+   pointing up with a loose bulb standing in it. Clicking screws the bulb in
+   and swings the head over to light the wall (factory.js), where it makes the
+   T's crossbar. Its coordinates are 1000 units per em,
+   from the top of the letter's box. */
+.tlamp { position: relative; -webkit-user-select: none; user-select: none; }
+.tlamp .lamp-real { color: transparent; }
+.tlamp svg {
   position: absolute;
   left: 0;
   top: 0;
@@ -59,22 +58,23 @@ html.is-lit .lit { filter: none; }
   height: 1.2em;
   overflow: visible;
 }
-.windkey.found { cursor: pointer; pointer-events: auto; }
-/* Fully wound, it hits its stop: a short, hard shudder. */
-.windkey.stopped svg { animation: key-stop .28s ease-out; }
-@keyframes key-stop {
-  0% { transform: translateX(0); }
-  15% { transform: translateX(.035em); }
-  35% { transform: translateX(-.025em); }
-  55% { transform: translateX(.015em); }
-  75% { transform: translateX(-.007em); }
-  100% { transform: translateX(0); }
+.tlamp.found { cursor: pointer; pointer-events: auto; }
+/* Its glow-in-the-dark accents: factory.js sets --hint (0 to 1), breathing
+   while the bulb is dark and fading out as it lights. */
+.tlamp .lamp-hint {
+  opacity: var(--hint, 0);
+  filter: drop-shadow(0 0 .03em rgba(120, 255, 110, 1)) drop-shadow(0 0 .1em rgba(120, 255, 110, .9));
+  pointer-events: none;
 }
 
 /* The small-screen room (set by JS when there's no space beside the wall):
    the words are centred, with room on the right for the cord. They cross
    the patterned wall, so a soft dark shadow keeps them readable. */
 html.room-view .lit { padding-right: 72px; }
+/* On a phone the cord hangs 80px in from the right edge; keep the words clear of it. */
+@media (max-width: 699px) {
+  html.room-view .lit { padding-right: 104px; }
+}
 html.room-view .lit p, html.room-view .lit h1, html.room-view .lit .cta {
   text-shadow: 0 1px 3px rgba(7, 6, 5, .9), 0 0 10px rgba(7, 6, 5, .7);
 }
@@ -125,6 +125,21 @@ h1 {
 }
 .cta + .cta { margin-left: 10px; }
 .cta-gift { border-style: dashed; }
+/* In the small-screen room the gift link moves up to the top-left corner, out
+   of the way of the words and the dais below them: smaller, and wrapping onto
+   two lines so it clears the home link at the top right. */
+html.room-view .cta-gift {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  margin: 0;
+  max-width: 10em;
+  padding: 6px 14px;
+  border-radius: 18px;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
 
 /* Way back to the main site: appears once the light is on. */
 /* Placed at the top of the page (not pinned to the screen), so it scrolls away with the hero. */
@@ -161,13 +176,13 @@ html.is-lit #home-link {
   color: var(--night);
   text-shadow: none;
 }
-/* In the small-screen room the cord hangs near the right edge; keep clear of it. */
 html.room-view #home-link {
-  right: 72px;
   text-shadow: 0 1px 3px rgba(7, 6, 5, .9), 0 0 10px rgba(7, 6, 5, .7);
 }
-@media (max-width: 699px) {
-  #home-link { right: 72px; }
+/* On a phone the two can't share the top row with the gift link (top left,
+   above), so the home link drops below it. (The cord may hang across it.) */
+@media (max-width: 440px) {
+  html.room-view #home-link { top: 88px; }
 }
 
 /* ── Light ─────────────────────────────────────────────────────────────── */

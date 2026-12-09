@@ -276,15 +276,6 @@
     </defs>`;
   }
 
-  // The sconce: brass backplate, curved arm, a tulip glass shade.
-  function drawSconce(o, S, k) {
-    o.push(`<ellipse cx="${f1(S.x)}" cy="${f1(S.y + 26 * k)}" rx="${f1(9 * k)}" ry="${f1(16 * k)}" fill="url(#brass)"/>`);
-    o.push(`<path d="M${f1(S.x)} ${f1(S.y + 34 * k)}c${f1(22 * k)} 0 ${f1(26 * k)} ${f1(-14 * k)} ${f1(22 * k)} ${f1(-30 * k)}" stroke="#b08a44" stroke-width="${f1(3.4 * k)}" fill="none"/>`);
-    const sx = S.x + 22 * k, sy = S.y + 4 * k;
-    o.push(`<path d="M${f1(sx - 4 * k)} ${f1(sy)}h${f1(8 * k)}l${f1(1 * k)} ${f1(-5 * k)}h${f1(-10 * k)}z" fill="#b08a44"/>`);
-    o.push(`<path d="M${f1(sx - 5 * k)} ${f1(sy - 5 * k)}c${f1(-9 * k)} ${f1(-4 * k)} ${f1(-13 * k)} ${f1(-16 * k)} ${f1(-10 * k)} ${f1(-26 * k)}c${f1(5 * k)} ${f1(4 * k)} ${f1(9 * k)} ${f1(2 * k)} ${f1(15 * k)} ${f1(-2 * k)}c${f1(6 * k)} ${f1(4 * k)} ${f1(10 * k)} ${f1(6 * k)} ${f1(15 * k)} ${f1(2 * k)}c${f1(3 * k)} ${f1(10 * k)} ${f1(-1 * k)} ${f1(22 * k)} ${f1(-10 * k)} ${f1(26 * k)}z" fill="url(#shade)" stroke="#c9a96a" stroke-width="${f1(1 * k)}"/>`);
-  }
-
   // The crank's brass dial (its needle is drawn live by the engine).
   function drawDial(o, D, k) {
     o.push(`<circle cx="${f1(D.x)}" cy="${f1(D.y)}" r="${f1(D.r + 3 * k)}" fill="url(#brass)"/>`);
@@ -298,8 +289,8 @@
   }
 
   // ── Interior (screen coordinates: the room's left wall + the glass frame) ──
-  // textTop / textBottom: where the page's words start and end on screen (the
-  // small-screen room hangs its spotlight above them and stands its dais below).
+  // textBottom: where the page's words end on screen (the small-screen room
+  // stands its dais below them).
   // The side wall's width, when there is one.
   const wallKi = (W, H) => Math.min(H / 1000, (0.3 * W) / 260);
   const wallWidth = (W, H) => 260 * wallKi(W, H);
@@ -308,22 +299,19 @@
   const ROOM_BELOW = 560;
   const useRoom = (W, H) => W - wallWidth(W, H) - 32 < ROOM_BELOW;
 
-  function interiorGeo(W, H, textBottom = H * 0.75, textTop = H * 0.24) {
-    if (useRoom(W, H)) return roomGeo(W, H, textBottom, textTop);
+  function interiorGeo(W, H, textBottom = H * 0.75) {
+    if (useRoom(W, H)) return roomGeo(W, H, textBottom);
     const ki = wallKi(W, H);
     const wallW = 260 * ki;
     const R = 62 * ki;
-    const sconceY = H * 0.27;
     const crank = { x: wallW * 0.5, y: H * 0.53, R };
     const panes = Math.max(2, Math.round((W - wallW) / 420));
     const mullions = [];
     for (let j = 1; j < panes; j++) mullions.push(wallW + ((W - wallW) * j) / panes);
     return {
-      room: false, W, H, ki, sconceK: ki, wallW, cy: H / 2,
+      room: false, W, H, ki, paperK: ki, wallW, cy: H / 2,
       ceilY: H * 0.05, floorY: H * 0.93, transomY: H * 0.17, dadoY: H * 0.66,
       win: { l: wallW, t: H * 0.05, r: W, b: H * 0.93 },   // where the glass is
-      sconce: { x: wallW * 0.56, y: sconceY },
-      bulb: { x: wallW * 0.56 + 22 * ki, y: sconceY - 12 * ki },
       crank,
       dial: { x: crank.x, y: crank.y - R * 1.5, r: R * 0.34 },
       mullions,
@@ -334,7 +322,7 @@
   // wall is the far end of the room, the papered wall runs back along the
   // left, and the crank stands on a dais in the middle of the floor, below
   // the page's words.
-  function roomGeo(W, H, textBottom, textTop) {
+  function roomGeo(W, H, textBottom) {
     const u = Math.min(H / 1000, W / 560);            // the size of things at the back wall
     const win = { l: W * 0.2, t: H * 0.17, r: W, b: H * 0.64 };
     const vx = W * 0.56, vy = H * 0.42;               // the vanishing point
@@ -346,25 +334,15 @@
     const top = dY - 16 * s;
     const R = 30 * s;
     const crank = { x: dX, y: top - 70 * s, R };
-    // The spotlight, high on the left wall above the words (and below the
-    // ceiling line), angled down at the dais.
-    const scX = win.l * 0.45;
-    const scDepth = (vx - scX) / (vx - win.l);
-    const scK = u * scDepth * 0.75;
-    const wallTop = vy + (win.t - vy) * scDepth;      // where the wall meets the ceiling, here
-    const scY = Math.max(wallTop + 14 * scK, Math.min(vy + (win.t + (win.b - win.t) * 0.3 - vy) * scDepth, textTop - 30 * scK - 10));
-    const pivot = { x: scX + 12 * scK, y: scY };
-    const aim = Math.atan2((top + crank.y) / 2 - pivot.y, dX - pivot.x);
+    // The wallpaper's scale, part-way back along the left wall.
+    const paperX = win.l * 0.45;
+    const paperK = u * ((vx - paperX) / (vx - win.l)) * 0.75;
     const panes = Math.max(2, Math.round((win.r - win.l) / 200));
     const mullions = [];
     for (let j = 1; j < panes; j++) mullions.push(win.l + ((win.r - win.l) * j) / panes);
     return {
-      room: true, W, H, u, ki: s, sconceK: scK, vx, vy, win,
+      room: true, W, H, u, ki: s, paperK, vx, vy, win,
       wallW: win.l, ceilY: win.t, floorY: win.b, transomY: win.t + (win.b - win.t) * 0.22,
-      sconce: { x: scX, y: scY },
-      spot: { x: pivot.x, y: pivot.y, aim },
-      // The light comes from the spotlight's lens.
-      bulb: { x: pivot.x + Math.cos(aim) * 18 * scK, y: pivot.y + Math.sin(aim) * 18 * scK },
       dais: { x: dX, y: dY, s, top },
       crank,
       dial: { x: dX, y: crank.y - R * 1.6, r: R * 0.36 },
@@ -380,7 +358,7 @@
     const atY = (x1, y1, y) => vx + (x1 - vx) * (y - vy) / (y1 - vy);
     const o = [];
     o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${pw}" height="${ph}" viewBox="0 0 ${W} ${H}">`);
-    o.push(interiorDefs(G.sconceK));
+    o.push(interiorDefs(G.paperK));
     const tl = at(win.l, win.t, 0), bl = at(win.l, win.b, 0);
 
     // Ceiling, with beams running back to the glass.
@@ -420,20 +398,6 @@
     }
     for (const mx of G.mullions) {
       o.push(`<rect x="${f1(mx - mw / 2)}" y="${f1(win.t)}" width="${f1(mw)}" height="${f1(win.b - win.t)}" fill="url(#frame)"/>`);
-    }
-
-    // The spotlight on the left wall: a brass plate and arm, and a tapered
-    // lamp housing on a yoke, angled at the dais, with its lens glowing.
-    {
-      const S = G.sconce, P = G.spot, k = G.sconceK;
-      o.push(`<rect x="${f1(S.x - 4 * k)}" y="${f1(S.y - 7 * k)}" width="${f1(8 * k)}" height="${f1(14 * k)}" rx="${f1(2 * k)}" fill="url(#brass)"/>`);
-      o.push(`<line x1="${f1(S.x)}" y1="${f1(S.y)}" x2="${f1(P.x)}" y2="${f1(P.y)}" stroke="#b08a44" stroke-width="${f1(2.6 * k)}"/>`);
-      o.push(`<g transform="translate(${f1(P.x)} ${f1(P.y)}) rotate(${f1(P.aim * 180 / Math.PI)})">`);
-      o.push(`<path d="M0 ${f1(-7 * k)}a${f1(7 * k)} ${f1(7 * k)} 0 0 0 0 ${f1(14 * k)}" stroke="#8a6a32" stroke-width="${f1(1.6 * k)}" fill="none"/>`);
-      o.push(`<polygon points="${pts([[-7 * k, -5 * k], [18 * k, -9 * k], [18 * k, 9 * k], [-7 * k, 5 * k]])}" fill="#3a2a1a" stroke="#b08a44" stroke-width="${f1(1.2 * k)}"/>`);
-      o.push(`<rect x="${f1(-9 * k)}" y="${f1(-4 * k)}" width="${f1(3 * k)}" height="${f1(8 * k)}" fill="#8a6a32"/>`);
-      o.push(`<ellipse cx="${f1(18 * k)}" cy="0" rx="${f1(2.6 * k)}" ry="${f1(9 * k)}" fill="#fff3d4" stroke="#c9a96a" stroke-width="${f1(1.2 * k)}"/>`);
-      o.push('</g>');
     }
 
     // The dais: two round wooden steps with brass trim, a carved pedestal,
@@ -499,8 +463,6 @@
       o.push(`<polygon fill="#5d3a1f" stroke="#9a6a3c" stroke-width="${f1(1.5 * k)}" points="${quad(y0, y1, x0, x1)}"/>`);
       o.push(`<polygon fill="none" stroke="#2c180a" stroke-width="${f1(1.2 * k)}" points="${quad(y0 + H * 0.012, y1 - H * 0.012, x0 + 6 * k, x1 - 6 * k)}"/>`);
     }
-
-    drawSconce(o, G.sconce, k);
 
     // The crank's backplate: a carved shield, a brass dial, a pawl.
     const C = G.crank, R = C.R, D = G.dial;

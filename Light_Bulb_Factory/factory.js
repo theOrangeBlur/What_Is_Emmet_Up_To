@@ -11,9 +11,15 @@
   const glow = document.getElementById('glow');
   const zone = document.getElementById('grab-zone');
   const btn = document.getElementById('switch');
-  const key = document.getElementById('key');
-  const keyWings = document.getElementById('key-wings');
-  const keyScrew = document.getElementById('key-screw');
+  const lamp = document.getElementById('lamp');
+  const lampSvg = lamp.querySelector('svg');
+  const lampHead = document.getElementById('lamp-head');
+  const lampBulb = document.getElementById('lamp-bulb');
+  const lampThread = document.getElementById('lamp-thread');
+  const lampGlint = document.getElementById('lamp-glint');
+  const lampLit = document.getElementById('lamp-lit');
+  const lampInner = document.getElementById('lamp-inner');
+  const lampHalo = document.getElementById('lamp-halo');
   const crankZone = document.getElementById('crank-zone');
   const flipBtn = document.getElementById('flip');
   const windBtn = document.getElementById('wind');
@@ -77,7 +83,7 @@
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
 
-    anchorX = W < 700 ? W - 40 : Math.round(W * 0.68);
+    anchorX = W < 700 ? W - 80 : Math.round(W * 0.68);
     const length = H * 0.75 - ANCHOR_REST_Y;
     n = Math.max(12, Math.min(140, Math.round(length / SEG))) + 1;
     x = new Float32Array(n); y = new Float32Array(n);
@@ -239,11 +245,11 @@
     // room bulb and the wall lamp reveal it.
     const layers = [];
 
-    // The wall lamp lights the text near the wall, so it reads fully there.
+    // The T's lamp lights the text around it, so it reads fully there.
     if (lampLevel > 0.004 && G) {
-      const a = lampLevel;
+      const a = Math.min(1, lampLevel);
       layers.push(`radial-gradient(circle ${Math.round(Math.max(W * 0.9, 420))}px at ` +
-        `${(G.bulb.x - ox).toFixed(1)}px ${(G.bulb.y - oy).toFixed(1)}px, ` +
+        `${(lampX - ox).toFixed(1)}px ${(lampY - oy).toFixed(1)}px, ` +
         `rgba(0,0,0,${(0.97 * a).toFixed(3)}) 0%, rgba(0,0,0,${(0.9 * a).toFixed(3)}) 45%, transparent 100%)`);
     }
 
@@ -393,7 +399,7 @@
 
   // How much light falls on the pull (0 to 1): the room bulb (which lights
   // the whole room) and the lighthouse beam while it faces the house. The
-  // wall sconce is too dim to reach across the room, so it doesn't count.
+  // T's lamp points at the wall, away from the pull, so it doesn't count.
   function lightOnPull() {
     return Math.min(1, 1.2 * level + 2 * beamIn);
   }
@@ -408,8 +414,8 @@
 
   // ══ The view ═════════════════════════════════════════════════════════
   // We're in an old mansion, looking out through a glass wall over the sea
-  // at night. The "T" in the name is a wind-up key that runs a wall sconce; the
-  // sconce reveals an ornate crank; winding the crank sends lamps out along
+  // at night. The "T" in the name is a lamp with a loose bulb; screwed in, it
+  // swings over to light the wall and reveals an ornate crank; winding the crank sends lamps out along
   // a cliff path to a lighthouse. The art (scene-art.js) is drawn fully lit,
   // and here it's multiplied by light maps, so only what real light reaches
   // can be seen. Every switch works both ways.
@@ -422,18 +428,23 @@
   const FRONT_SPEED = 0.32;    // how fast the lights can run out (progress per second)
   const CRANK_GRAB = 1.2;      // grab radius, in wheel radii
   const BEAM_PERIOD = 32;      // s per lighthouse turn
-  const KEY_MAX_WINDS = 10;    // clicks of the wind-up key before it's fully wound
-  const KEY_FULL_AT = 4;       // winds stored before the lamp reaches its normal brightness
-  const KEY_POSITIONS = 16;    // notches in one turn of the key
-  const KEY_TURN_PER_WIND = 0.5; // turns of the key per click
-  const KEY_TICKS_PER_SEC = 2; // how fast it ticks back, notch by notch, as it unwinds
-  // Seconds of wall light each wind gives, so that running down ticks at exactly that rate.
-  const KEY_WIND_TIME = (KEY_TURN_PER_WIND * KEY_POSITIONS) / KEY_TICKS_PER_SEC;
-  const KEY_SURGE = 0.4;       // how much brighter the lamp jumps on each wind
-  const KEY_SURGE_TIME = 0.7;  // s for that jump to settle
-  const KEY_AXIS = 550;        // the key's spin axis (the stem's centre), in the T's SVG units
-  const SCREW_TRAVEL = 100;    // how far the T-handle screws down when fully wound (SVG units: bar to nut)
-  const SCREW_PITCH = SCREW_TRAVEL / (KEY_MAX_WINDS * KEY_TURN_PER_WIND); // drop per turn (the threads' spacing)
+  // The T's lamp (lengths in its SVG units, 1000 per em; see factory.html).
+  const BULB_TIME = 0.9;       // s to screw the bulb in (or out)
+  const BULB_TURNS = 3;        // turns it takes
+  const BULB_TRAVEL = 135;     // how far out of the shade the loose bulb hangs
+  const BULB_LEAN = 7;         // and how crooked it stands in it (degrees)
+  const BULB_PIVOT = [420, 380]; // the point in the shade's mouth it leans about
+  const HEAD_TIME = 0.8;       // s for the head to swing over to the wall (or back up)
+  const HEAD_UP = 90;          // how far round from the wall the head starts: pointing straight up (degrees)
+  // Where it swings round to: aimed at the crank on the wall, or in the
+  // small-screen room on round past it to the dais on the floor (worked out
+  // each frame, as the page scrolls).
+  let headEnd = 0;
+  const HEAD_PIVOT = [550, 380]; // the bolt the head turns on
+  const BULB_AT = [270, 380];  // the middle of the glass, screwed in
+  const BULB_AXIS = 380;       // the bulb's axis (y)
+  const THREAD_PITCH = 20;     // the threads' spacing (the pattern's width)
+  const LAMP_WARM = 1.2;       // s for the filament to warm up
   const VIEW_F = 0.8;          // the view's perspective: focal length, as a fraction of width
   const VIEW_CX = 0.5;         // and where its centre is, as a fraction of width
   const CLOUD_EVERY = 150;     // s between passing clouds
@@ -461,11 +472,20 @@
   const elx = extL.getContext('2d'), ilx = intL.getContext('2d'), tctx = tmp.getContext('2d');
 
   // ── View state ────────────────────────────────────────────────────────
-  let revealT0 = null, keyFound = false;
-  // The wind-up key: its stored energy (in winds), the lamp's surge, and the key's angle.
-  let energy = 0, surge = 0, keyAng = 0, keyTick = 0, keyShown = 1, keyDrop = 0;
-  let bumpPos = 0, bumpVel = 0, stopPending = false; // the key hitting its stop
-  let lampOn = false, lampLevel = 0;
+  let revealT0 = null, lampFound = false;
+  // The T's lamp: whether the bulb's meant to be in; how far along it is (0
+  // loose, 1 screwed in with the head still up, 2 swung over to the wall);
+  // and the half-turns the bulb has made (for the squeaks).
+  let bulbIn = false, stage = 0, tiltShown = NaN, stageShown = -1, bulbTick = 0;
+  let seated = false;                            // once screwed in, the bulb stays in
+  // bulbLevel is the bulb's own glow; lampLevel is what reaches the wall.
+  let lampOn = false, lampLevel = 0, bulbLevel = 0, bulbFrom = 0, lampT0 = 0, bulbShown = -1;
+  let lampX = 0, lampY = 0, lampR = 1;           // the bulb on screen, and its size
+  // The lamp's accents and the crank's handle glow in the dark, green like
+  // the cord's teardrop, to show they can be worked. Each is lost in the
+  // light it switches on (the lamp's bulb; the lamps along the path), and
+  // comes back when that light goes out.
+  let lampHint = 0, lampHintShown = -1, crankHint = 0, hintPulse = 1;
   let crankAng = 0, crankTarget = 0, crankGrab = false, grabAng = 0, crankNotch = 0, atStop = false;
   let front = 0;                                 // how far out the lights have run (0 to 1)
   const postOn = new Array(POSTS).fill(false);
@@ -511,12 +531,11 @@
       content.style.marginLeft = left.toFixed(0) + 'px';
       content.style.maxWidth = Math.min(640, W - left - 8).toFixed(0) + 'px';
     }
-    // Where the words start and end (the eyebrow line and the button), so the
-    // small-screen room can hang its spotlight above them and its dais below.
-    const cta = content.querySelector('.cta'), first = content.firstElementChild;
+    // Where the words end (the button), so the small-screen room can stand
+    // its dais below them.
+    const cta = content.querySelector('.cta');
     const textBottom = cta ? cta.getBoundingClientRect().bottom + window.scrollY : H * 0.75;
-    const textTop = first ? first.getBoundingClientRect().top + window.scrollY : H * 0.24;
-    G = Art.interiorGeo(W, H, textBottom, textTop);
+    G = Art.interiorGeo(W, H, textBottom);
     // Fit the view to the window by height: the start of the path sits just
     // above the floor and the lighthouse below the transom. Wider screens see
     // more of the coast to the left.
@@ -548,11 +567,81 @@
       moonX = win.l + (win.r - win.l) * 0.22;
       moonY = Math.max(win.t + moonR * 2.5, Math.min(moonY, ey(Art.HORIZON) - H * 0.12));
     }
+    clearMoon(win);
     moonDX = (moonX - eox) / ek;
     worldBlank = false;
     // Re-render the art once resizing settles (stretching the old art meanwhile).
     clearTimeout(artTimer);
     if (!extBack) buildArt(); else artTimer = setTimeout(buildArt, 250);
+  }
+
+  // Keep the moon out from behind the words. Find what's on screen at the
+  // top of the page (the words, the buttons, the T's lamp wherever it may
+  // swing, the lighthouse's tower); if the moon is behind any of it, move it
+  // to a clear spot in the sky through the glass, up and to the left if it
+  // can. It also moves if the ceiling or the side wall would cut it off.
+  function clearMoon(win) {
+    const sy = window.scrollY;
+    const boxes = [];
+    // Where they'd be with the page scrolled to the top (the moon stays put
+    // on screen; the words scroll up past it).
+    const add = (l, t, r, b) => boxes.push({ l, t: t + sy, r, b: b + sy });
+    const addEl = (el) => {
+      if (!el) return;
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) add(b.left, b.top, b.right, b.bottom);
+    };
+    for (const el of content.children) {
+      if (el.tagName === 'H1') {
+        // Each line of the title, by its words' own boxes (a two-line title's
+        // box would also cover the empty end of its first line).
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        for (const b of range.getClientRects()) add(b.left, b.top, b.right, b.bottom);
+      } else addEl(el);
+    }
+    addEl(document.getElementById('home-link'));
+    // The lamp, as far as it reaches: up (the loose bulb standing in the
+    // head), out to the left (the bell), and down over the words beside it.
+    const lb = lampSvg.getBoundingClientRect();
+    add(lb.left - lb.width * 0.6, lb.top - lb.height * 0.45, lb.right + lb.width * 0.35, lb.bottom + lb.height * 0.6);
+    boxes.push({ l: lanX - 34 * ek, t: ey(Art.LH.top) - 24 * ek, r: lanX + 34 * ek, b: ey(Art.HORIZON) });
+
+    // How far a spot is into the things in front of it (0: clear), with a
+    // little room around the moon for its glow.
+    const pad = moonR * 1.6;
+    const overlap = (x, y) => {
+      let o = 0;
+      for (const b of boxes) {
+        const dx = Math.max(b.l - pad - x, 0, x - b.r - pad);
+        const dy = Math.max(b.t - pad - y, 0, y - b.b - pad);
+        if (dx === 0 && dy === 0) {
+          o += Math.min(x - (b.l - pad), b.r + pad - x) + Math.min(y - (b.t - pad), b.b + pad - y);
+        }
+      }
+      return o;
+    };
+    // The sky through the glass (the transom's small panes included), above
+    // the horizon, with the whole moon clear of the ceiling and the side wall
+    // (and the frame's head and corner post along them); the mullions and the
+    // transom's slats may cross it.
+    const frame = G.room ? Math.max(3, 6 * G.u) * 1.4 : Math.max(5, 10 * G.ki) * 1.6;
+    const x0 = win.l + frame + moonR * 1.3, x1 = win.r - moonR * 2;
+    const y0 = win.t + frame + moonR * 1.3, y1 = ey(Art.HORIZON) - moonR * 2;
+    if (overlap(moonX, moonY) === 0 && moonX >= x0 && moonY >= y0) return;
+    if (x1 <= x0 || y1 <= y0) return;
+    // Of the clear spots, the one furthest up and to the left (above and
+    // beside the words, not out in the middle of the view), staying a little
+    // toward where it was.
+    let best = null, bestO = Infinity, bestD = Infinity;
+    const step = Math.max(4, moonR * 0.5);
+    for (let y = y0; y <= y1; y += step) {
+      for (let x = x0; x <= x1; x += step) {
+        const o = overlap(x, y), d = (x - x0) + (y - y0) + 0.25 * Math.hypot(x - moonX, y - moonY);
+        if (o < bestO || (o === bestO && d < bestD)) { best = [x, y]; bestO = o; bestD = d; }
+      }
+    }
+    if (best) [moonX, moonY] = best;
   }
 
   function rasterize(svg, w, h) {
@@ -824,11 +913,21 @@
   }
 
   function updateScene(now, dt) {
-    if (!keyFound && revealT0 !== null && now >= revealT0) {
-      keyFound = true;
-      key.classList.add('found');
+    if (!lampFound && revealT0 !== null && now >= revealT0) {
+      lampFound = true;
+      lamp.classList.add('found');
     }
-    updateKey(now, dt);
+    updateLamp(now, dt);
+    // The green hints breathe like the teardrop's glow, and fade in and out gently.
+    hintPulse = motion.matches ? 1 : 0.78 + 0.22 * Math.sin((2 * Math.PI * now) / (PULSE_PERIOD * 1000));
+    lampHint += ((lampFound ? 1 : 0) - lampHint) * Math.min(1, dt * 2.5);
+    crankHint += ((postOn[0] ? 0 : 1) - crankHint) * Math.min(1, dt * 2.5);
+    const dark = lampHint * (1 - Math.min(1, bulbLevel));
+    const hint = dark < 0.004 ? 0 : dark * hintPulse;
+    if (Math.abs(hint - lampHintShown) > 0.01 || (hint === 0) !== (lampHintShown === 0)) {
+      lampHintShown = hint;
+      lamp.style.setProperty('--hint', hint.toFixed(3));
+    }
     if (crankGrab && lampLevel < 0.3) crankGrab = false;
 
     // The crank: a heavy wheel that trails the hand a little, held by a pawl
@@ -910,6 +1009,23 @@
     g.addColorStop(1, rgba(col, 0));
     c.fillStyle = g;
     c.fillRect(-r, -r, 2 * r, 2 * r);
+    c.restore();
+  }
+
+  // A spotlight's pool: an ellipse, evenly bright across most of it, with a
+  // short soft edge (unlike glowAt, which fades all the way from its middle).
+  function spotAt(c, x, y, rx, ry, col, a) {
+    if (a <= 0.003 || rx <= 0.5 || ry <= 0.5) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(rx / ry, 1);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, ry);
+    g.addColorStop(0, rgba(col, a));
+    g.addColorStop(0.6, rgba(col, a * 0.92));
+    g.addColorStop(0.8, rgba(col, a * 0.5));
+    g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g;
+    c.fillRect(-ry, -ry, 2 * ry, 2 * ry);
     c.restore();
   }
 
@@ -1038,7 +1154,7 @@
       }
     }
 
-    // Inside: the room bulb, the sconce, and the beam as it passes the glass.
+    // Inside: the room bulb, the T's lamp, and the beam as it passes the glass.
     ilx.setTransform(1, 0, 0, 1, 0, 0);
     ilx.globalCompositeOperation = 'source-over';
     ilx.fillStyle = '#000';
@@ -1056,18 +1172,20 @@
       ilx.globalCompositeOperation = 'lighter';
     }
     if (lampLevel > 0 && G.room) {
-      // In the deep room the wall lamp is a spotlight on the dais: it lights
-      // a little of the wall round itself, lifts the back of the room a bit,
-      // and pools on the dais and the floor around it.
+      // In the deep room the lamp points down at the dais: it pools on it
+      // and the floor around it, and lifts the back of the room a bit.
       const a = lampLevel, D = G.dais;
-      glowAt(ilx, G.bulb.x, G.bulb.y, 70 * G.sconceK, LAMP, 0.9 * a);
       glowAt(ilx, G.vx, G.vy, W * 0.75, LAMP, 0.16 * a);
       glowAt(ilx, D.x, (D.y + G.dial.y) / 2, (D.y - G.dial.y) * 0.85, LAMP, 1.05 * a);
       glowAt(ilx, D.x, D.y, 120 * D.s, LAMP, 0.75 * a, 0.3);
     } else if (lampLevel > 0) {
-      glowAt(ilx, G.bulb.x, G.bulb.y, G.wallW * 1.9, LAMP, 1.1 * lampLevel);
-      // A sconce throws its light up and down the wall in a tall fan.
-      glowAt(ilx, G.bulb.x, G.bulb.y + H * 0.05, H * 0.5, LAMP, 0.55 * lampLevel);
+      // A spotlight on the crank: a bright, sharp-edged pool round its
+      // carved backplate (narrower than it is tall, as the wall runs away
+      // from us), a hot middle, and a little light spilling round it.
+      const a = lampLevel, T = lampTarget(), R = G.crank.R;
+      glowAt(ilx, T.x, T.y, H * 0.4, LAMP, 0.3 * a);
+      spotAt(ilx, T.x, T.y, Math.min(G.wallW * 0.46, R * 1.9), R * 2.4, LAMP, 1.2 * a);
+      glowAt(ilx, T.x, T.y, R * 0.9, LAMP, 0.4 * a, 1.4);
     }
     // With the beam turned on the house, the room gets a little lighter,
     // most of all on the side nearest the lighthouse.
@@ -1231,11 +1349,26 @@
     wctx.globalCompositeOperation = 'source-over';
     wctx.drawImage(tmp, 0, 0);
 
-    // The sconce's bulb glows by itself.
+    // The lamp's bulb throws a halo of its own, behind the T.
     wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     wctx.globalCompositeOperation = 'lighter';
-    if (lampLevel > 0) glowAt(wctx, G.bulb.x, G.bulb.y, 26 * G.sconceK, [255, 224, 170], 0.75 * lampLevel);
+    if (bulbLevel > 0) glowAt(wctx, lampX, lampY, lampR * 3, [255, 224, 170], 0.45 * bulbLevel);
     wctx.globalCompositeOperation = 'source-over';
+    // The crank's handle glows green until the first lamp on the path is lit.
+    const ch = crankHint * hintPulse * Math.min(1, lampLevel / 0.3);
+    if (ch > 0.01 && crankArt) {
+      const R = G.crank.R;
+      wctx.save();
+      wctx.shadowColor = `rgba(120,255,110,${(0.85 * ch).toFixed(3)})`;
+      wctx.shadowBlur = Math.max(10, R * 0.55) * dpr;
+      wctx.fillStyle = `rgba(200,255,175,${ch.toFixed(3)})`;
+      wctx.beginPath();
+      wctx.arc(G.crank.x + Math.sin(crankAng) * R * 0.84, G.crank.y - Math.cos(crankAng) * R * 0.84, R * 0.16, 0, 2 * Math.PI);
+      wctx.fill();
+      wctx.fill(); // two more passes for a brighter core
+      wctx.fill();
+      wctx.restore();
+    }
     placeCrankZone();
   }
 
@@ -1272,96 +1405,117 @@
     try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
   }
 
-  // The "T" is a wind-up key that runs the wall lamp. Each click winds it a
-  // notch (half a turn) and stores one wind of energy, up to KEY_MAX_WINDS.
-  // Each wind makes the lamp jump brighter, then settle to its normal
-  // brightness as the key slowly turns back, spending the energy; on the
-  // last wind the lamp gradually dims out.
-  function windKey() {
-    if (!keyFound) return;
-    if (energy > KEY_MAX_WINDS - 1) {
-      // Fully wound: it won't turn any further.
-      hitStop();
-      return;
-    }
-    energy = Math.min(KEY_MAX_WINDS, energy + 1);
-    surge = KEY_SURGE;
-    // The wind that fills it spins round and then hits the stop.
-    if (energy > KEY_MAX_WINDS - 1) stopPending = true;
+  // The "T" is a lamp whose head starts out pointing straight up, with a
+  // loose bulb standing in it. A click screws the bulb in: it turns its way
+  // down into the shade, and when it seats the filament catches. Then the
+  // head swings over, counter-clockwise, to point at the wall (making the
+  // T's crossbar), and the lamp lights the wall for as long as it's left so.
+  // Another click swings the head back up, taking its light off the wall, and
+  // the bulb goes out as it gets there; but it stays screwed in. After that,
+  // each click lights it and swings it down to the wall, or back up and out.
+  function toggleBulb() {
+    if (!lampFound) return;
+    bulbIn = !bulbIn;
     syncSceneButtons();
   }
 
-  // The key hits its stop: a shove forward that judders back, a shudder
-  // through the T, and a heavy thunk with a ring of metal.
-  function hitStop() {
-    bumpVel += 7;
-    playStop();
-    if (!motion.matches) {
-      key.classList.remove('stopped');
-      void key.offsetWidth; // restart the shudder
-      key.classList.add('stopped');
-    }
+  const smooth = (t) => t * t * (3 - 2 * t);
+
+  // What the lamp points at, on screen: the middle of the crank's backplate
+  // on the wall, or in the small-screen room the middle of the dais.
+  function lampTarget() {
+    if (G.room) return { x: G.dais.x, y: (G.dais.y + G.dial.y) / 2 };
+    return { x: G.crank.x, y: G.crank.y - G.crank.R * 0.28 };
   }
 
-  // Each frame: spend the stored energy, set the lamp's brightness, and turn the key.
-  function updateKey(now, dt) {
-    energy = Math.max(0, energy - dt / KEY_WIND_TIME);
-    surge *= Math.exp(-dt / KEY_SURGE_TIME);
-    const wasOn = lampOn;
-    lampOn = energy > 0;
-    if (wasOn !== lampOn) syncSceneButtons();
-    // Brightness builds with the stored energy: too dim for the first few
-    // winds, normal from KEY_FULL_AT winds up; as it runs down it fades the
-    // same way. Each new wind adds a surge on top.
-    const target = lampOn ? Math.pow(Math.min(1, energy / KEY_FULL_AT), 2) + surge : 0;
-    lampLevel += (target - lampLevel) * Math.min(1, dt * (target > lampLevel ? 18 : 5));
-    if (lampLevel < 0.002 && !lampOn) lampLevel = 0;
+  // Each frame: move the bulb and the head toward where they're meant to be,
+  // set the lamp's brightness, and draw it all.
+  function updateLamp(now, dt) {
+    const goal = bulbIn ? 2 : seated ? 1 : 0;
+    if (stage !== goal) {
+      const was = stage;
+      if (motion.matches) stage = goal;
+      else {
+        // Swinging further (down to the dais) takes a little longer.
+        const headTime = HEAD_TIME * Math.max(1, (HEAD_UP - headEnd) / 90 * 0.75);
+        if (bulbIn) stage = Math.min(2, stage + dt / (stage < 1 ? BULB_TIME : headTime));
+        else stage = Math.max(0, stage - dt / (stage > 1 ? headTime : BULB_TIME));
+      }
+      // A soft squeak of glass in brass for every half turn, and a click as it seats.
+      const tick = Math.floor(Math.min(1, stage) * BULB_TURNS * 2 + 0.5);
+      if (tick !== bulbTick) {
+        bulbTick = tick;
+        if (ac && !motion.matches) burst(ac.currentTime, 3100 + 500 * Math.random(), 0.07, 0.05);
+      }
+      if (was < 1 && stage >= 1) { seated = true; playSwitch(); }
+    }
+    const seat = Math.min(1, stage);              // 0 loose to 1 screwed in
+    const aim = smooth(Math.max(0, stage - 1));   // 0 pointing up to 1 on the wall
+    const on = stage >= 1 && (bulbIn || stage > 1);
+    if (on !== lampOn) {
+      lampOn = on;
+      bulbFrom = bulbLevel;
+      lampT0 = now;
+      syncSceneButtons();
+    }
+    // The bulb's own glow; and how much of it falls on the wall and the room,
+    // which is none until the head comes round.
+    bulbLevel = warmUp(lampOn, bulbFrom, (now - lampT0) / 1000, LAMP_WARM);
+    lampLevel = bulbLevel * aim;
 
-    // The key sits in one of KEY_POSITIONS notches per turn, following its
-    // stored energy. Wound, it spins quickly round to its new notch; running
-    // down, it ticks back one notch at a time (KEY_TICKS_PER_SEC), snapping
-    // into each.
-    const STEP = 2 * Math.PI / KEY_POSITIONS;
-    const goal = Math.ceil(energy * KEY_TURN_PER_WIND * KEY_POSITIONS - 1e-6) * STEP;
-    const winding = goal > keyAng;
-    keyAng += (goal - keyAng) * Math.min(1, dt * (winding ? 10 : 40));
-    if (Math.abs(goal - keyAng) < 1e-3) keyAng = goal;
-    if (stopPending && Math.abs(goal - keyAng) < STEP * 0.5) { stopPending = false; hitStop(); }
-    // The stop's bump: a stiff, quickly damped spring.
-    for (let i = 0, n = Math.max(1, Math.ceil(dt * 240)); i < n; i++) {
-      const h = dt / n;
-      bumpVel += (-900 * bumpPos - 26 * bumpVel) * h;
-      bumpPos += bumpVel * h;
+    // Where the bulb is on screen, for its halo and the text it lights.
+    const box = lampSvg.getBoundingClientRect(), u = box.width / 1100;
+    headEnd = 0;
+    if (G) {
+      // Aim at the crank (or the dais), from the bolt the head turns on. The
+      // head's angle a points the bulb along (-cos a, -sin a); it turns
+      // counter-clockwise (down from 90), so keep it on that side.
+      const T = lampTarget();
+      const dx = T.x - (box.left + HEAD_PIVOT[0] * u);
+      const dy = T.y - (box.top + HEAD_PIVOT[1] * u);
+      let a = Math.atan2(-dy, -dx) * 180 / Math.PI;
+      if (a > HEAD_UP) a -= 360;
+      headEnd = Math.max(-200, a);
     }
-    // A click for every notch it passes: crisp when winding, soft running down.
-    const tick = Math.round(keyAng / STEP);
-    if (tick !== keyTick) {
-      if (!motion.matches) playRatchet(winding ? 0.6 : 0.22);
-      keyTick = tick;
+    const tilt = HEAD_UP + (headEnd - HEAD_UP) * aim, rad = tilt * Math.PI / 180;
+    const reach = HEAD_PIVOT[0] - BULB_AT[0];
+    lampX = box.left + (HEAD_PIVOT[0] - reach * Math.cos(rad)) * u;
+    lampY = box.top + (HEAD_PIVOT[1] - reach * Math.sin(rad)) * u;
+    lampR = 143 * u;
+
+    if (tilt !== tiltShown) {
+      tiltShown = tilt;
+      lampHead.setAttribute('transform', `rotate(${tilt.toFixed(2)} ${HEAD_PIVOT[0]} ${HEAD_PIVOT[1]})`);
     }
-    // It's a screw: each turn threads the T-handle down into the nut by one
-    // pitch, so its height shows how wound it is, and fully wound it sits on
-    // the nut. This is state, not decoration, so it shows even with reduced motion.
-    const a = keyAng + bumpPos;
-    const drop = Math.max(0, Math.min(SCREW_TRAVEL, a / (2 * Math.PI) * SCREW_PITCH));
-    if (keyScrew && Math.abs(drop - keyDrop) > 0.05) {
-      keyDrop = drop;
-      keyScrew.setAttribute('transform', `translate(0 ${drop.toFixed(2)})`);
+    if (stage !== stageShown) {
+      stageShown = stage;
+      // Loose, it stands a little crooked in the shade, and straightens over
+      // its first quarter turn or so as the threads catch.
+      const loose = Math.max(0, 1 - seat / 0.25);
+      lampBulb.setAttribute('transform',
+        `rotate(${(-BULB_LEAN * smooth(loose)).toFixed(2)} ${BULB_PIVOT[0]} ${BULB_PIVOT[1]}) translate(${(-BULB_TRAVEL * (1 - seat)).toFixed(1)} 0)`);
+      // The turning shows in the threads sliding along the base, and in a
+      // glint that rides round the glass.
+      const slide = (seat * BULB_TURNS * THREAD_PITCH) % THREAD_PITCH;
+      lampThread.setAttribute('patternTransform', `translate(${slide.toFixed(2)} 0)`);
+      const g = seat * BULB_TURNS * 2 * Math.PI - 0.8;
+      lampGlint.setAttribute('cy', (BULB_AXIS + 90 * Math.sin(g)).toFixed(1));
+      lampGlint.setAttribute('opacity', (0.55 * Math.max(0, Math.cos(g))).toFixed(3));
     }
-    // Turning about the T's upright stem, seen face-on, the crossbar squashes
-    // horizontally by cos; its back (cos < 0) is a little darker.
-    if (!keyWings || motion.matches) return;
-    const c = Math.cos(a);
-    const sx = Math.sign(c || 1) * Math.max(0.03, Math.abs(c));
-    if (Math.abs(sx - keyShown) < 0.002) return;
-    keyShown = sx;
-    keyWings.setAttribute('transform', `translate(${KEY_AXIS} 0) scale(${sx.toFixed(3)} 1) translate(${-KEY_AXIS} 0)`);
-    keyWings.style.filter = `brightness(${((0.72 + 0.28 * Math.abs(c)) * (c < 0 ? 0.8 : 1)).toFixed(3)})`;
+    if (Math.abs(bulbLevel - bulbShown) > 0.004 || (bulbLevel === 0) !== (bulbShown === 0)) {
+      bulbShown = bulbLevel;
+      const a = Math.min(1, bulbLevel).toFixed(3);
+      lampLit.setAttribute('opacity', a);
+      lampInner.setAttribute('opacity', a);
+      lampHalo.setAttribute('opacity', a);
+    }
   }
 
   function syncSceneButtons() {
     flipBtn.hidden = revealT0 === null;
-    flipBtn.setAttribute('aria-pressed', String(lampOn));
+    flipBtn.setAttribute('aria-pressed', String(bulbIn));
+    flipBtn.textContent = (bulbIn ? 'Turn the lamp off'
+      : seated ? 'Turn the lamp on' : 'Screw in the lightbulb') + ' (the T in The Lightbulb Factory)';
     windBtn.hidden = unwindBtn.hidden = !lampOn;
   }
 
@@ -1434,17 +1588,6 @@
     const t = ac.currentTime;
     burst(t, 2600, 0.6, 0.02);
     burst(t + 0.006, 900, 0.35, 0.04);
-  }
-
-  // A dull clunk: the key is fully wound and won't turn.
-  // The key hitting its stop: a heavy thunk, a rattle, and a ring of metal.
-  function playStop() {
-    if (!ac) return;
-    const t = ac.currentTime;
-    burst(t, 160, 1.0, 0.14);
-    burst(t + 0.005, 520, 0.5, 0.06);
-    burst(t + 0.05, 1300, 0.18, 0.03);
-    tone(t, 1760, 0.07, 0.45);
   }
 
   function playRatchet(soft = 1) {
@@ -1559,11 +1702,11 @@
     tugUntil = performance.now() + 220;
     if (n) py[n - 1] -= 5;
   });
-  flipBtn.addEventListener('click', () => { ensureAudio(); windKey(); });
-  key.addEventListener('click', () => { ensureAudio(); windKey(); });
+  flipBtn.addEventListener('click', () => { ensureAudio(); toggleBulb(); });
+  lamp.addEventListener('click', () => { ensureAudio(); toggleBulb(); });
   // Rapid clicks would otherwise count as double/triple clicks and select the
-  // title; stop the key's presses from starting a selection (clicks still work).
-  key.addEventListener('mousedown', (e) => e.preventDefault());
+  // title; stop the lamp's presses from starting a selection (clicks still work).
+  lamp.addEventListener('mousedown', (e) => e.preventDefault());
   windBtn.addEventListener('click', () => { ensureAudio(); if (lampLevel >= 0.3) crankTarget += 2 * Math.PI; });
   unwindBtn.addEventListener('click', () => { ensureAudio(); if (lampLevel >= 0.3) crankTarget -= 2 * Math.PI; });
 
