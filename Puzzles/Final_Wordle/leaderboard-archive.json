@@ -722,5 +722,75 @@
       "time_ms": 50084,
       "guesses": 1
     }
+  ],
+  "20261201": [
+    {
+      "name": "JIMBO",
+      "time_ms": 9953,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 45430,
+      "guesses": 1
+    },
+    {
+      "name": "BIGRED",
+      "time_ms": 232004,
+      "guesses": 1
+    },
+    {
+      "name": "MOM",
+      "time_ms": 278366,
+      "guesses": 1
+    }
+  ],
+  "20261202": [
+    {
+      "name": "KEVIN",
+      "time_ms": 125905,
+      "guesses": 1
+    },
+    {
+      "name": "TERRA",
+      "time_ms": 254546,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 292202,
+      "guesses": 1
+    }
+  ],
+  "20261205": [
+    {
+      "name": "MOM",
+      "time_ms": 78263,
+      "guesses": 1
+    }
+  ],
+  "20261207": [
+    {
+      "name": "JIMBO",
+      "time_ms": 5569,
+      "guesses": 1
+    },
+    {
+      "name": "PUZTAM",
+      "time_ms": 40383,
+      "guesses": 1
+    }
+  ],
+  "20261208": [
+    {
+      "name": "JIMBO",
+      "time_ms": 10535,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 17920,
+      "guesses": 1
+    }
   ]
 }
