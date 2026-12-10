@@ -7,6 +7,7 @@
 // Pages whose items come and go mount from script instead:
 //   Comments.mount(container, 'movies', card.id)
 // Mounting the same container again with a new item swaps the thread.
+// An optional { label } goes after the heading ("comments · yesterday").
 //
 // Comments nest one level, Slack-style: replies hide behind an "N replies"
 // link under their comment and open in place, with their own composer.
@@ -14,11 +15,188 @@
 // Signed out, a thread is a knock-on-the-door prompt. Signed in, anyone can
 // read; posting takes the page's perk:comment_<page> unlock, and until then
 // the composer is a lock that doesn't let on how to open it.
+//
+// Tagging: any username in a comment (with or without an @) links to that
+// person's profile, as do the nicknames in shared/people.js ("Jamie").
+// While typing, a name (2+ letters, or 1 after an @) pops up matching
+// usernames: arrows pick, Tab or Enter fills it in, Esc closes.
 // Depends on window.Auth, window.Unlocks and (for buttons and names)
 // window.AuthWidget.
 window.Comments = (function () {
   const MAX_LEN = 2000;
+  const MAX_SUGGESTIONS = 6;
   const mounted = new Set();   // containers with a live thread
+  let tagNames = null;         // loadNames() result, once it's in
+
+  // ── Tagging ──────────────────────────────────────────────────────────────
+  // Every username (list_usernames in supabase/public_profiles.sql), fetched
+  // once per page load and shared by every thread.
+  let namesPromise = null;
+  function loadNames() {
+    if (!namesPromise) {
+      namesPromise = window.Auth.rpc('list_usernames').then(({ data, error }) => {
+        if (error || !Array.isArray(data)) { namesPromise = null; return buildNames([]); }
+        return buildNames(data);
+      }, () => { namesPromise = null; return buildNames([]); });
+    }
+    return namesPromise;
+  }
+
+  // usernames: sorted list for suggestions. pattern: finds tags in a comment.
+  // lookup(text): the username a match belongs to.
+  function buildNames(list) {
+    const usernames = new Map();                 // lowercase -> username
+    const people = window.PEOPLE || [];
+    list.concat(people.map(p => p.username)).forEach(u => {
+      if (u && !usernames.has(u.toLowerCase())) usernames.set(u.toLowerCase(), u);
+    });
+    const nicknames = new Map();                 // exact nickname -> username
+    people.forEach(p => (p.names || []).forEach(n => nicknames.set(n, p.username)));
+
+    const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Longest first, so "Jamie Simon" wins over "Jamie".
+    const alts = [...nicknames.keys(), ...usernames.keys()].sort((a, b) => b.length - a.length).map(escapeRe);
+    const pattern = alts.length
+      ? new RegExp('(?<![\\w@])@?(?:' + alts.join('|') + ')(?!\\w)', 'gi')
+      : null;
+    function lookup(text) {
+      const bare = text.replace(/^@/, '');
+      if (usernames.has(bare.toLowerCase())) return usernames.get(bare.toLowerCase());
+      if (nicknames.has(bare)) return nicknames.get(bare);
+      // Nicknames are matched case-insensitively too ("jamie").
+      for (const [n, u] of nicknames) if (n.toLowerCase() === bare.toLowerCase()) return u;
+      return null;
+    }
+    const sorted = [...usernames.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    return { usernames: sorted, pattern, lookup };
+  }
+
+  // A comment's text with every tagged name turned into a profile link.
+  function taggedBody(text, names) {
+    const frag = document.createDocumentFragment();
+    if (!names || !names.pattern) { frag.appendChild(document.createTextNode(text)); return frag; }
+    const re = names.pattern;
+    re.lastIndex = 0;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      const username = names.lookup(m[0]);
+      if (!username) continue;
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      frag.appendChild(window.AuthWidget
+        ? window.AuthWidget.profileLink(username, m[0])
+        : document.createTextNode(m[0]));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    return frag;
+  }
+
+  // Threads inherit their page's colors; the popup floats over text, so it
+  // borrows the first solid background behind it.
+  function pageBackground(node) {
+    for (let n = node; n && n.nodeType === Node.ELEMENT_NODE; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      // Opaque colors compute to rgb(); tints (rgba, color-mix) are see-through.
+      if (/^rgb\(/.test(bg)) return bg;
+    }
+    return 'Canvas';
+  }
+
+  // The suggestion popup under a comment box.
+  function attachSuggestions(form, box) {
+    const list = el('ul', 'cmt-suggest');
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    form.appendChild(list);
+    let names = null, matches = [], active = -1, token = null;
+
+    loadNames().then(n => { names = n; });
+
+    // The name being typed just before the caret, if any.
+    function currentToken() {
+      if (box.selectionStart !== box.selectionEnd) return null;
+      const before = box.value.slice(0, box.selectionStart);
+      const m = /(?:^|[^\w@])(@?)(\w{0,16})$/.exec(before);
+      if (!m) return null;
+      const at = m[1], prefix = m[2];
+      if (prefix.length < (at ? 1 : 2)) return null;
+      const after = box.value.slice(box.selectionStart);
+      if (/^\w/.test(after)) return null;          // caret is mid-word
+      return { start: box.selectionStart - at.length - prefix.length, end: box.selectionStart, at, prefix };
+    }
+
+    function close() {
+      list.hidden = true; matches = []; active = -1; token = null;
+      box.removeAttribute('aria-activedescendant');
+    }
+
+    function draw() {
+      list.replaceChildren();
+      matches.forEach((u, i) => {
+        const li = el('li', 'cmt-suggest-item' + (i === active ? ' cmt-suggest-active' : ''));
+        li.id = 'cmt-sg-' + u;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', i === active ? 'true' : 'false');
+        const n = token.prefix.length;
+        const b = el('b', null, u.slice(0, n));
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(u.slice(n)));
+        li.addEventListener('mousedown', e => { e.preventDefault(); accept(i); });
+        list.appendChild(li);
+      });
+      if (active >= 0) box.setAttribute('aria-activedescendant', 'cmt-sg-' + matches[active]);
+      list.style.top = (box.offsetTop + box.offsetHeight + 2) + 'px';
+      list.style.backgroundColor = pageBackground(form);
+      list.hidden = false;
+    }
+
+    function update() {
+      if (!names) return close();
+      token = currentToken();
+      if (!token) return close();
+      const p = token.prefix.toLowerCase();
+      matches = names.usernames.filter(u => u.toLowerCase().startsWith(p)).slice(0, MAX_SUGGESTIONS);
+      // Already typed in full: nothing left to suggest.
+      if (!matches.length || (matches.length === 1 && matches[0].toLowerCase() === p)) return close();
+      active = 0;
+      draw();
+    }
+
+    function accept(i) {
+      const u = matches[i];
+      if (!u || !token) return;
+      const v = box.value;
+      const insert = token.at + u + ' ';
+      const rest = v.slice(token.end).replace(/^ /, '');
+      box.value = (v.slice(0, token.start) + insert + rest).slice(0, MAX_LEN);
+      const caret = Math.min(token.start + insert.length, box.value.length);
+      box.setSelectionRange(caret, caret);
+      close();
+      box.focus();
+    }
+
+    box.addEventListener('input', update);
+    box.addEventListener('click', update);
+    box.addEventListener('keyup', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') update();
+    });
+    box.addEventListener('blur', close);
+    box.addEventListener('keydown', e => {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        active = (active + step + matches.length) % matches.length;
+        draw();
+      } else if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        accept(active < 0 ? 0 : active);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    });
+  }
 
   const REASONS = {
     locked: "you haven't unlocked comments here yet",
@@ -106,7 +284,11 @@ window.Comments = (function () {
     }
     if (actions.firstChild) head.appendChild(actions);
     li.appendChild(head);
-    li.appendChild(el('div', 'cmt-body', c.body));
+    // people.js would link the short nickname list here too; tagging does it all.
+    const body = el('div', 'cmt-body');
+    body.dataset.noPeople = '';
+    body.appendChild(taggedBody(c.body, tagNames));
+    li.appendChild(body);
     return li;
   }
 
@@ -136,6 +318,7 @@ window.Comments = (function () {
     btn.type = 'submit';
     row.appendChild(msg); row.appendChild(btn);
     form.appendChild(box); form.appendChild(row);
+    attachSuggestions(form, box);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const body = box.value.trim();
@@ -210,7 +393,8 @@ window.Comments = (function () {
     const stale = () => container._cmt.token !== token || container._cmt.page !== page || container._cmt.item !== item;
 
     const section = el('section', 'cmt');
-    section.appendChild(el('h3', 'cmt-heading', 'comments'));
+    const label = container._cmt.label;
+    section.appendChild(el('h3', 'cmt-heading', label ? 'comments · ' + label : 'comments'));
 
     const session = await getSession();
     if (stale()) return;
@@ -221,11 +405,13 @@ window.Comments = (function () {
     }
 
     const key = unlockKey(page);
-    const [{ data, error }, canPost] = await Promise.all([
+    const [{ data, error }, canPost, names] = await Promise.all([
       window.Auth.rpc('get_comments', { p_page: page, p_item: item }),
-      window.Unlocks ? window.Unlocks.has(key) : Promise.resolve(false)
+      window.Unlocks ? window.Unlocks.has(key) : Promise.resolve(false),
+      loadNames()
     ]);
     if (stale()) return;
+    tagNames = names;
 
     const comments = error || !Array.isArray(data) ? [] : data;
     const live = comments.filter(c => !c.deleted).length;
@@ -251,9 +437,10 @@ window.Comments = (function () {
     container.dispatchEvent(new CustomEvent('comments:rendered', { bubbles: true }));
   }
 
-  function mount(container, page, item) {
+  function mount(container, page, item, opts) {
     if (!container || !page || !item) return;
     item = String(item).slice(0, 120);
+    const label = (opts && opts.label) || '';
     if (!container._cmt) {
       container._cmt = {};
       container.classList.add('cmt-host');
@@ -263,11 +450,13 @@ window.Comments = (function () {
         container.addEventListener(type, e => e.stopPropagation()));
     }
     const same = container._cmt.page === page && container._cmt.item === item && container.firstChild;
+    const relabel = container._cmt.label !== label;
     if (!same) container._cmt.open = new Set();
     container._cmt.page = page;
     container._cmt.item = item;
+    container._cmt.label = label;
     mounted.add(container);
-    if (!same) render(container);
+    if (!same || relabel) render(container);
   }
 
   function refreshAll() {

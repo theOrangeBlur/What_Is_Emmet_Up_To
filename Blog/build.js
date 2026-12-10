@@ -159,7 +159,7 @@ function generatePage(posts) {
     <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../shared/auth-widget.css">
     <link rel="stylesheet" href="../shared/awards.css">
-    <link rel="stylesheet" href="../shared/comments.css">
+    <link rel="stylesheet" href="../shared/comments.css?v=20261209">
     <script>
       window.SUPABASE_URL = 'https://nsocmpzeccpoatrfddjf.supabase.co';
       window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zb2NtcHplY2Nwb2F0cmZkZGpmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyMTA1NzksImV4cCI6MjA5Njc4NjU3OX0.9seqVuPCI9weANIy3eKDBDH32s6DvrlOcmMbSF8xAsM';
@@ -169,7 +169,7 @@ function generatePage(posts) {
     <script src="../shared/auth-widget.js"></script>
     <script src="../shared/awards.js"></script>
     <script src="../shared/unlocks.js"></script>
-    <script src="../shared/comments.js"></script>
+    <script src="../shared/comments.js?v=20261209"></script>
 </head>
 <body>
     <nav class="top-nav">

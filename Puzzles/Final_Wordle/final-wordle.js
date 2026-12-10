@@ -774,16 +774,31 @@ function prefetchNextFreePuzzle() {
 
 // Each day's puzzle gets its own thread, kept shut until the word is out of
 // the bag (solved or revealed) so nobody reads a spoiler. Free play shares one.
+// Stepping the scoreboard back to a past day shows that day's thread instead:
+// those puzzles are over, so there's nothing left to spoil.
+let wordleCommentsMode = 'daily', wordleCommentsOpen = false, boardPastDay = null;
 function showWordleComments(mode, open) {
+  wordleCommentsMode = mode;
+  wordleCommentsOpen = !!open;
   const slot = document.getElementById('wordle-comments');
   const note = document.getElementById('wordle-comments-note');
   if (!slot || !note || !window.Comments) return;
-  const show = mode === 'free' || open;
+  const past = mode === 'daily' && boardPastDay;
+  const show = mode === 'free' || open || !!past;
   slot.hidden = !show;
   note.hidden = show;
   if (mode === 'free') Comments.mount(slot, 'wordle_free', 'freeplay');
+  else if (past) Comments.mount(slot, 'wordle_daily', String(past.key), { label: past.label });
   else if (open) Comments.mount(slot, 'wordle_daily', String(getDayKey()));
 }
+
+// The daily scoreboard's day arrows (shared/month-board.js). Week and month
+// views go back to today's thread.
+document.addEventListener('monthboard:change', e => {
+  const d = e.detail || {};
+  boardPastDay = d.view === 'day' && !d.isToday ? { key: d.key, label: d.label } : null;
+  if (wordleCommentsMode === 'daily') showWordleComments('daily', wordleCommentsOpen);
+});
 
 async function buildGame(mode) {
   const root = document.getElementById('root');

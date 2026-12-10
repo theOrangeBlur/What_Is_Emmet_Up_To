@@ -9,6 +9,8 @@
 //   MonthBoard.badges(userId, marks)       the gold crown / silver crown / hat to put after that player's name
 //   MonthBoard.announce(game)              once a month, a card naming last month's champion
 //   MonthBoard.championId(game), crown()   the older monthly-only calls, still used by cached pages
+// Every redraw fires 'monthboard:change' on root, detail { view, key, isToday, label },
+// label being what the arrows show ('yesterday', 'mon, dec 7', 'this week').
 // game is 'wordle' or 'thermo'. Everything fails quietly: no network, no board.
 // Weeks run Monday to Sunday. They have no announcement card.
 
@@ -379,6 +381,11 @@ window.MonthBoard = (function () {
     });
     const body = el('div', 'mb-body');
     root.append(toggle, periodNav(root, view, key), body);
+    // Lets the page follow along, e.g. to show the comments from the day on screen.
+    root.dispatchEvent(new CustomEvent('monthboard:change', {
+      bubbles: true,
+      detail: { view, key, isToday: view === 'day' && key === today(), label: PERIODS[view].label(key) },
+    }));
     if (isFirstVisitDayOfMonth(game)) root.appendChild(el('div', 'mb-newmonth', 'A new game has begun. Who will take the crown?'));
     return view === 'day'
       ? Promise.resolve(drawDay(body, key, key === today()))

@@ -24,7 +24,7 @@ declare global {
       progress(key: string, n: number, target: number): void;
       tally(key: string, delta: number): void;
     };
-    Comments?: { mount(container: HTMLElement, page: string, item: string): void };
+    Comments?: { mount(container: HTMLElement, page: string, item: string, opts?: { label?: string }): void };
     Unlocks?: { has(key: string): Promise<boolean> };
     MonthBoard?: {
       mount(

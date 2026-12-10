@@ -131,23 +131,43 @@ function button(cls: string, text: string, onClick: () => void): HTMLButtonEleme
 }
 
 let commentsPage: 'thermo_daily' | 'thermo_free' | null = null;
+/** What showComments was last asked for, before any past-day override. */
+let commentsAsked: { page: 'thermo_daily' | 'thermo_free' | null; item: string } = { page: null, item: '' };
+/** A past day picked with the scoreboard's arrows, while the daily is open. */
+let boardPastDay: { key: number; label: string } | null = null;
 
 /**
  * Mount a comment thread (or none, before the daily is finished). The note says how
  * posting unlocks, and shows until this player has the page's comment unlock.
+ * When the scoreboard is stepped back to a past day, the daily shows that day's
+ * thread instead: that puzzle is over, so there's nothing to spoil.
  */
 function showComments(page: 'thermo_daily' | 'thermo_free' | null, item = '') {
+  commentsAsked = { page, item };
   const slot = $('#comments');
   const note = $('#comments-note');
+  const past = mode === 'daily' && page !== 'thermo_free' ? boardPastDay : null;
+  if (past) {
+    page = 'thermo_daily';
+    item = String(past.key);
+  }
   commentsPage = page;
   if (!window.Comments) {
     note.hidden = true;
     return;
   }
   slot.hidden = !page;
-  if (page) window.Comments.mount(slot, page, item);
+  if (page) window.Comments.mount(slot, page, item, past ? { label: past.label } : undefined);
   updateCommentsNote();
 }
+
+// The daily scoreboard's day arrows (shared/month-board.js). Week and month views
+// go back to today's thread.
+document.addEventListener('monthboard:change', (e) => {
+  const d = (e as CustomEvent<{ view: string; key: number; isToday: boolean; label: string }>).detail;
+  boardPastDay = d && d.view === 'day' && !d.isToday ? { key: d.key, label: d.label } : null;
+  if (mode === 'daily') showComments(commentsAsked.page, commentsAsked.item);
+});
 
 async function updateCommentsNote() {
   const note = $('#comments-note');

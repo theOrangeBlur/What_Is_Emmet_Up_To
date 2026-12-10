@@ -160,6 +160,16 @@ language sql stable security definer set search_path = public as $$
   where p.user_id = any (p_ids[1:200]);
 $$;
 
+-- Every username, A to Z, for tagging people in comments (shared/comments.js
+-- suggests them while typing and links them in posted comments). Signed-in
+-- visitors only, since that's who can read and write comments.
+create or replace function public.list_usernames()
+returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(p.username order by lower(p.username)), '{}')
+  from public.profiles p;
+$$;
+
 -- ── Writing ───────────────────────────────────────────────────────────────
 -- Update the caller's bio, question answers, public fields, avatar and/or art
 -- window. A null argument leaves that field alone; '' clears the bio, avatar,
@@ -284,6 +294,8 @@ revoke all on function public.usernames_for(uuid[]) from public;
 revoke all on function public.update_profile(text, jsonb, text, text[], text, text, text, text, text, text) from public, anon;
 grant execute on function public.get_public_profile(text) to anon, authenticated;
 grant execute on function public.usernames_for(uuid[]) to anon, authenticated;
+revoke all on function public.list_usernames() from public, anon;
+grant execute on function public.list_usernames() to authenticated;
 grant execute on function public.update_profile(text, jsonb, text, text[], text, text, text, text, text, text) to authenticated;
 revoke all on function public.set_profile_notes(text, text, text) from public, anon;
 grant execute on function public.set_profile_notes(text, text, text) to authenticated;

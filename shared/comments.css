@@ -54,7 +54,21 @@
 .cmt-replies .cmt-item { background: none; padding: 0.2em 0; }
 .cmt-form-reply .cmt-input { min-height: 3em; }
 
-.cmt-form { display: flex; flex-direction: column; gap: 0.5em; }
+.cmt-form { display: flex; flex-direction: column; gap: 0.5em; position: relative; }
+
+/* Name suggestions while tagging someone. JS sets top and background. */
+.cmt-suggest {
+  position: absolute; left: 0; z-index: 20;
+  list-style: none; margin: 0; padding: 0.25em 0; min-width: 10em; max-width: 100%;
+  border: 1px solid var(--cmt-line, currentColor); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 0.9em;
+}
+.cmt-suggest[hidden] { display: none; }
+.cmt-suggest-item { padding: 0.3em 0.75em; cursor: pointer; white-space: nowrap; }
+.cmt-suggest-item b { font-weight: 700; }
+.cmt-suggest-item:hover,
+.cmt-suggest-active { background: color-mix(in srgb, currentColor 12%, transparent); }
 .cmt-input {
   width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.5em;
   font: inherit; font-size: 0.95em; color: inherit;
