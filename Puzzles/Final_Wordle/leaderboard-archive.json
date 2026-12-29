@@ -1015,5 +1015,22 @@
       "time_ms": 109403,
       "guesses": 1
     }
+  ],
+  "20261229": [
+    {
+      "name": "JIMBO",
+      "time_ms": 16457,
+      "guesses": 1
+    },
+    {
+      "name": "KEVIN",
+      "time_ms": 26150,
+      "guesses": 1
+    },
+    {
+      "name": "BRYT",
+      "time_ms": 39350,
+      "guesses": 1
+    }
   ]
 }
